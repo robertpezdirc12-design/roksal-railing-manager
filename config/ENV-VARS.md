@@ -1,9 +1,9 @@
 # Okoljske spremenljivke (Vercel projekt `roksal-railing-manager`)
 
-> **R583 (analiza 2026-12-03):** spodnje vrstice `SESSION_SECRET`,
-> `API_KEY_PEPPER`, `ROKSAL_SETUP_TOKEN`, `ROKSAL_SETUP_EMAIL` in
-> `BLOB_READ_WRITE_TOKEN` so bile v dokumentu, v kodi pa **nimajo nobene
-> reference**. Označene so z ⚠ in razlogom; dokument ne sme obljubljati zaščite,
+> **R585 (3. 12. 2026):** `ROKSAL_SETUP_TOKEN` je zdaj **v kodi** (`src/lib/setup-gate.ts`)
+> in je edini iz te skupine, ki kaj ščiti. Ostale vrstice iz R583
+> (`SESSION_SECRET`, `API_KEY_PEPPER`, `ROKSAL_SETUP_EMAIL`, `BLOB_READ_WRITE_TOKEN`)
+> so še vedno brez reference v kodi. Označene so z ⚠ in razlogom; dokument ne sme obljubljati zaščite,
 > ki je ni. Če jih želite uvesti, jih najprej uvedite v kodi.
 
 > Vrednosti so šifrirane in v tem dokumentu NAMENOMO niso zapisane.
@@ -24,7 +24,7 @@
 | `BLOB_READ_WRITE_TOKEN` | ⚠ **NI V UPORABI (R583)** — fotografije in renderji živijo v bazi/IndexedDB, ne v Vercel Blobu. | — |
 | `SESSION_SECRET` | ⚠ **NI V UPORABI (R583).** Seje niso podpisane: žeton je naključen (256 bitov) in se v bazi hrani kot SHA-256 — podpisovanje ni potrebno. Vrstica ostaja le kot opozorilo, da je ne nastavljajte misleč, da kaj ščiti. | — |
 | `API_KEY_PEPPER` | ⚠ **NI V UPORABI (R583)** — sistem nima API ključev. | — |
-| `ROKSAL_SETUP_TOKEN` | ⚠ **NI V UPORABI (R583).** `/api/setup` nima žetona; ščiti ga enkratnost (atomarni prevzem prek `Setting` PK) + 20/min tempomat. Če želite dodatno vrato, jo je treba najprej implementirati. | — |
+| `ROKSAL_SETUP_TOKEN` | **R585 — V UPORABI.** Če je nastavljen, mora `POST /api/setup` prinesti enako vrednost (glava `x-setup-token`, `Authorization: Bearer …` ali telo `{"token": …}`), sicer **401**; brez njega ostane vedenje kot prej (razvoj). Prej ga je dokumentacija obljubljala, koda pa NI preverjala — ob prazni bazi je prvi obiskovalec postal admin (`src/lib/setup-gate.ts`). Prijavni zaslon polje pokaže samodejno (`GET /api/setup` → `tokenRequired`). | production, preview |
 | `ROKSAL_SETUP_EMAIL` | ⚠ **NI V UPORABI (R583)** — e-pošto prvega ADMIN-a vnese uporabnik v `/setup`. | — |
 | `ADMIN_RECOVERY_TOKEN` | **R584 — obnovitev admin gesla.** Naključna skrivnost ≥ 24 znakov (`openssl rand -base64 32`). Ko je nastavljena, `POST /api/auth/recovery` z `{ token, email, password? }` ponastavi geslo **administratorskega** računa (ali ustvari prvega admina, če nobenega ni): prekliče seje, počisti zaklep, zapiše revizijo `ADMIN_RECOVERY`, odgovor je `no-store`. Brez nje pot vrne **503** (fail-closed). Po uporabi jo ODSTRANITE — trajno nastavljena je trajna stranska vrata. | production (začasno, samo ob obnovitvi) |
 | `ALLOW_PUBLIC_SEED_PASSWORDS` | Izhod v sili: dobesedna vrednost `YES_I_KNOW_SEED_PASSWORDS_ARE_PUBLIC` dovoli prijavo z javnimi demo gesli (`Admin123!` …). **Na produkciji se ne uporablja** — z njo se lahko prijavi vsak, ki je prebral repozitorij. Namesto tega zamenjajte gesla (`npm run db:passwords`). | samo javni demo z ločeno bazo |

@@ -34,6 +34,10 @@ export function LoginScreen () {
   const [suEmail, setSuEmail] = useState('')
   const [suPassword, setSuPassword] = useState('')
   const [setupBusy, setSetupBusy] = useState(false)
+  // R585: žeton za namestitev — polje se pokaže samo, kadar ga okolje zahteva
+  // (GET /api/setup → tokenRequired; v produkciji je ROKSAL_SETUP_TOKEN nastavljen).
+  const [suToken, setSuToken] = useState('')
+  const [setupTokenRequired, setSetupTokenRequired] = useState(false)
   // R584: ali je v tem okolju odprta obnovitev gesla (ADMIN_RECOVERY_TOKEN).
   // Povezava se pokaže SAMO takrat, ko pot res deluje — mrtva povezava na
   // prijavnem ekranu bi lastnika v težavi zapeljala v slepo ulico.
@@ -41,8 +45,12 @@ export function LoginScreen () {
 
   useEffect(() => {
     let cancelled = false
-    apiGet<{ data: { needed: boolean } }>('/api/setup')
-      .then((res) => { if (!cancelled) setSetupNeeded(res.data.needed) })
+    apiGet<{ data: { needed: boolean; tokenRequired?: boolean } }>('/api/setup')
+      .then((res) => {
+        if (cancelled) return
+        setSetupNeeded(res.data.needed)
+        setSetupTokenRequired(Boolean(res.data.tokenRequired))
+      })
       .catch(() => { if (!cancelled) setSetupNeeded(false) })
     apiGet<{ data: { enabled: boolean; accounts: DemoAccount[] } }>('/api/auth/demo')
       .then((res) => { if (!cancelled) setDemoAccounts(res.data.enabled ? res.data.accounts : []) })
@@ -93,7 +101,7 @@ export function LoginScreen () {
     setSetupBusy(true)
     try {
       const res = await apiPost<{ data: { token: string; user: SessionUser } }>('/api/setup', {
-        name: suName, email: suEmail, password: suPassword,
+        name: suName, email: suEmail, password: suPassword, token: suToken,
       })
       setAuth(res.data.token, res.data.user)
       toast({ title: `Namestitev zaključena, ${res.data.user.name}`, description: 'Ustvarjen je administratorski račun.' })
@@ -152,6 +160,18 @@ export function LoginScreen () {
                     />
                     <p className="text-xs text-muted-foreground">Ta obrazec je na voljo le enkrat — dokler ni uporabnikov.</p>
                   </div>
+                  {setupTokenRequired && (
+                    <div className="space-y-2">
+                      <Label htmlFor="su-token">Žeton za namestitev</Label>
+                      <Input
+                        id="su-token" autoComplete="off" placeholder="ROKSAL_SETUP_TOKEN iz okolja"
+                        value={suToken} onChange={(e) => setSuToken(e.target.value)} required
+                      />
+                      <p className="text-xs text-muted-foreground">
+                        V tem okolju je namestitev zaščitena s skrivnostjo iz nastavitev strežnika.
+                      </p>
+                    </div>
+                  )}
                   <Button type="submit" className="w-full" disabled={setupBusy}>
                     {setupBusy ? 'Nameščam…' : 'Zaključi namestitev'}
                   </Button>

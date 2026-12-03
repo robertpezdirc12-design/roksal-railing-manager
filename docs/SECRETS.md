@@ -44,6 +44,34 @@ ga `ops/secret-audit.sh` (korak 1 — higiena) ob vsakem CI zagonu.
    aplikaciji + preklic sej (`Varnost → Seje`). Sum na širši obseg → vsi
    uporabniki (aplikacija) + preklic vseh sej.
 
+## 2a. Rotacija v Vercelu — kaj je bilo zamenjano (R585)
+
+**Stanje 3. 12. 2026.** V pogovoru z agentom so bile izpisane tri vrednosti
+(admin geslo, skrivnost za obnovitev, povezava) — zato so zamenjane.
+
+| Skrivnost | Ukrep | Kdaj začne veljati |
+|---|---|---|
+| admin geslo `admin@roksal.si` | **zamenjati v aplikaciji** (`Profil → Geslo` ali `/obnovitev`); starih sej ni več treba preklicati, ampak to stori že obnovitev | takoj |
+| `ADMIN_RECOVERY_TOKEN` | **zamenjan** (novo naključje, 48 znakov, tip `sensitive`, `production`+`preview`) | z **naslednjo objavo** — sprememba okolja velja šele za novo objavo, tekoča še bere staro vrednost |
+| `ROKSAL_SETUP_TOKEN` | **ostaja**, a ga koda od R585 res preverja (`src/lib/setup-gate.ts`) | z naslednjo objavo |
+| `CRON_SECRET`, `DATABASE_URL` / `POSTGRES_*`, `BLOB_READ_WRITE_TOKEN` | **nespremenjeni** — nikoli niso bili izpisani; menjava baze zahteva novo Neon geslo + objavo in prinaša izpad | — |
+| `SESSION_SECRET`, `API_KEY_PEPPER`, `ROKSAL_SETUP_EMAIL` | **nespremenjeni** — v kodi nimajo reference (glej `config/ENV-VARS.md`), zato nič ne ščitijo | — |
+
+Postopek za naslednjič (2 minuti, brez izpisovanja vrednosti):
+
+1. Vercel → Project → **Settings → Environment Variables** → ob skrivnosti
+   *Edit* → *Rotate*/*Edit value* → nova vrednost (`openssl rand -base64 32`),
+   tip **Sensitive**, cilja `production` + `preview`.
+   (Sensitive spremenljivki ni mogoče zamenjati **imena** — API vrne
+   `You cannot change the key of a Sensitive Environment Variable`.)
+2. **Objaviti je treba znova** — obstoječe objave berejo vrednost, s katero so
+   bile zgrajene. Brez objave rotacija ne učinkuje (to je najpogostejša past).
+3. Preveri: `GET /api/public/version` (nova oznaka `main-<sha7>`) in nato
+   vedenje poti, ki skrivnost uporablja (`GET /api/auth/recovery` →
+   `enabled`, `GET /api/setup` → `tokenRequired`).
+4. Po uporabi `ADMIN_RECOVERY_TOKEN` odstrani — trajno nastavljena skrivnost je
+   trajna stranska vrata.
+
 ## 3. Najmanjše pravice
 
 - GitLab PAT: samo `api` + `write_repository` (brez `sudo`, brez `admin_mode`).
