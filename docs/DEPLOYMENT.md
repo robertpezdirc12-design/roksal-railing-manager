@@ -108,8 +108,11 @@ tekla različico R582. Vzroka sta dva in oba je treba poznati, preden kdo reče
    ustvari nove objave** in zato NI predmet te omejitve: *Deployments* → izbrana
    objava → ⋯ → *Promote to Production*.
 
-Preverjanje, katera različica dejansko teče: `GET /api/version` (javno, brez
-skrivnosti). Če se vrstica ne ujema z zadnjim commitom v `main`, objava ni bila
+Preverjanje, katera različica dejansko teče: `GET /api/public/version` (javno,
+brez skrivnosti; vrne `main-<sha7>`), za prijavljene tudi `GET /api/version`.
+To preverjanje od R585 teče tudi samodejno: `.github/workflows/deploy-drift.yml`
+vsak dan ob 06:00 UTC primerja objavljeno oznako z zadnjim commitom na `main` in
+ob razliki pade (vidno v Actions). Če se vrstica ne ujema z zadnjim commitom v `main`, objava ni bila
 izvedena — to ni napaka aplikacije.
 
 > **Za obnovitev gesla admina** (`/obnovitev`, R584) mora biti objavljena

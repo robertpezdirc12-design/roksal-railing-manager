@@ -1,0 +1,79 @@
+name: deploy-drift
+
+# R585: "koda je v main, uporabnik pa vidi staro različico" (3. 12. 2026:
+# produkcija je tekla R582, main je bil na R584). Vzrok ni bil v kodi, temveč v
+# tem, da objava ni bila izvedena. Noben test tega ne ujame, ker testi tečejo
+# nad REPOZITORIJEM, ne nad objavljeno različico.
+#
+# Ta workflow primerja oznako builda, ki jo strežnik vrne (`main-<sha7>`, glej
+# next.config.ts → resolveBuildLabel in /api/public/version), z zadnjim
+# commitom na `main`. Če se ne ujemata, workflow PADE — in to je vidno v
+# Actions, brez branja dnevnikov.
+
+on:
+  schedule:
+    - cron: "0 6 * * *" # vsak dan ob 06:00 UTC (08:00 po slovenskem času)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-drift
+  cancel-in-progress: true
+
+jobs:
+  primerjaj:
+    name: objavljeni build = main?
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Preberi pričakovano oznako iz main
+        id: pricakovano
+        run: |
+          git fetch --quiet origin main
+          sha=$(git rev-parse --short=7 origin/main)
+          echo "oznaka=main-${sha}" >> "$GITHUB_OUTPUT"
+          echo "Pričakovano: main-${sha}"
+
+      - name: Vprašaj objavljeno različico
+        id: objavljeno
+        env:
+          PROD_URL: ${{ vars.PROD_URL || 'https://roksal-railing-manager.vercel.app' }}
+        run: |
+          set -euo pipefail
+          telo=$(curl -fsS --max-time 20 "${PROD_URL}/api/public/version")
+          echo "odgovor: ${telo}"
+          oznaka=$(printf '%s' "$telo" | python3 -c "import json,sys; print(json.load(sys.stdin).get('build','neznano'))")
+          echo "oznaka=${oznaka}" >> "$GITHUB_OUTPUT"
+          echo "Objavljeno: ${oznaka}"
+
+      - name: Primerjaj
+        env:
+          PRICAKOVANO: ${{ steps.pricakovano.outputs.oznaka }}
+          OBJAVLJENO: ${{ steps.objavljeno.outputs.oznaka }}
+        run: |
+          {
+            echo "### Objava na Vercelu"
+            echo ""
+            echo "| | Vrednost |"
+            echo "|---|---|"
+            echo "| pričakovano (main) | \`${PRICAKOVANO}\` |"
+            echo "| objavljeno | \`${OBJAVLJENO}\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          if [ "$PRICAKOVANO" = "$OBJAVLJENO" ]; then
+            echo "✓ Produkcija teče zadnji commit iz main."
+            exit 0
+          fi
+
+          echo "::error title=Zastarela objava::Produkcija teče ${OBJAVLJENO}, main pa je ${PRICAKOVANO}."
+          echo ""
+          echo "Kaj storiti: Vercel → Deployments → izbrana objava → 'Promote to Production'"
+          echo "(promocija ne šteje v dnevno omejitev objav), ali nova objava iz main."
+          echo "Če se to ponavlja: Project → Settings → Git — samodejno objavljanje je izklopljeno."
+          exit 1

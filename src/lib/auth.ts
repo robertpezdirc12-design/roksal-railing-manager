@@ -200,18 +200,8 @@ export function managesAssignments (user: { role: string }): boolean {
   return user.role === 'ADMIN' || user.role === 'VODJA'
 }
 
-/** Preveri, da nalog pripada prijavljenemu monterju (sicer 403). */
-export async function requireOwnWorkOrder (
-  user: SessionUser,
-  workOrderId: string
-): Promise<{ id: string; projectId: string | null } | NextResponse> {
-  const wo = await db.workOrder.findUnique({
-    where: { id: workOrderId },
-    select: { id: true, projectId: true, assigneeId: true },
-  })
-  if (!wo) return jsonError(404, 'Nalog ne obstaja.')
-  if (wo.assigneeId !== user.id) {
-    return jsonError(403, 'Nalog ni dodeljen vam.', 'Monter vidi samo svoje naloge; dodelitve upravlja pisarna.')
-  }
-  return { id: wo.id, projectId: wo.projectId }
-}
+// R585: `requireOwnWorkOrder` je bila MRTVA koda — nobena ruta je ni klicala.
+// Obseg monterja (vidi/ureja samo svoje naloge) izvajata `/api/nalog/[id]`
+// (GET in PATCH) prek `readsAllData(user)`, kar je pravilneje: ADMIN in VODJA
+// vidita vse, monter samo svoje. Dve implementaciji istega pravila bi se sčasoma
+// razhajali, zato je pomočnik odstranjen (zgodovina: git).

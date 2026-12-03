@@ -12,6 +12,7 @@
 // normalno rabo; v zameno dobimo atomarno štetje v bazi brez pomnilniškega
 // stanja. zavrnitev = hits > max (enak prag kot prej: 61. zahteva v oknu).
 
+import { requestIp } from './client-ip'
 import { createHash } from 'crypto'
 import { db } from '@/lib/db'
 
@@ -95,12 +96,10 @@ const AUTH_RATE_MAX_ENV = Number(process.env.AUTH_RATE_MAX)
 export const AUTH_RATE_MAX =
   Number.isInteger(AUTH_RATE_MAX_ENV) && AUTH_RATE_MAX_ENV > 0 ? AUTH_RATE_MAX_ENV : 30
 
-/** IP naslov odjemalca (Vercel in Caddy nastavita x-forwarded-for). */
-export function requestIp (req: { headers: { get (name: string): string | null } }): string {
-  const forwarded = req.headers.get('x-forwarded-for')
-  if (forwarded) return forwarded.split(',')[0]?.trim() || 'neznano'
-  return req.headers.get('x-real-ip')?.trim() || 'neznano'
-}
+/** IP odjemalca — logika živi v čistem modulu `client-ip.ts` (R585), da je
+ * testirljiva brez Prisme; tu ostaja enak izvoz za obstoječe klice. */
+export { requestIp } from './client-ip'
+export type { GlaveNosilec } from './client-ip'
 
 /**
  * Vrata za prijavo in začetno namestitev (ključ login:ip:{ip} — IP ostane

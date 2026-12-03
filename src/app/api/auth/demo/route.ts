@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
-import { authRateLimited } from '@/lib/rate-limit'
+import { authRateLimited, requestIp } from '@/lib/rate-limit'
 import { createSession, jsonError, setSessionCookie, toSessionUser } from '@/lib/auth'
 import { writeAudit } from '@/lib/audit'
 import { demoVrata } from '@/lib/demo-access'
@@ -71,7 +71,7 @@ export async function POST (req: NextRequest) {
   const token = await createSession(user.id)
   await writeAudit({
     userId: user.id, action: 'LOGIN_DEMO', entity: 'user', entityId: user.id,
-    detail: { note: 'Demo prijava prek /api/auth/demo (DEMO_ACCESS=on)', ip: req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ?? null },
+    detail: { note: 'Demo prijava prek /api/auth/demo (DEMO_ACCESS=on)', ip: requestIp(req) === 'neznano' ? null : requestIp(req) },
   })
   const res = NextResponse.json({ data: { token, user: toSessionUser(user) } })
   setSessionCookie(res, token) // R538: httpOnly piškotek za brskalnik (7 dni, R534)
