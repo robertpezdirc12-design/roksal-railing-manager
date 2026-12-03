@@ -15,7 +15,7 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T> (path: string, method: string, body?: unknown): Promise<T> {
+async function request<T> (path: string, method: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   const token = useAppStore.getState().token
   const res = await fetch(path, {
     method,
@@ -24,6 +24,7 @@ async function request<T> (path: string, method: string, body?: unknown): Promis
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
     body: body !== undefined ? JSON.stringify(body) : undefined,
+    signal,
   })
   if (res.status === 401) {
     // seja je potekla / žeton neveljaven
@@ -46,20 +47,36 @@ export function useApi<T> (path: string | null, deps: unknown[] = []) {
   const [loading, setLoading] = useState(!!path)
   const [error, setError] = useState<ApiError | null>(null)
 
-  const reload = useCallback(async () => {
+  // R583: zaščita pred ZASTARELIM odgovorom. Prej je ob hitrem preklopu zavihkov
+  // počasnejši prejšnji odgovor prepisal svežega (in ob odmontiranju je
+  // `setState` tekel v prazno). Zdaj vsak klic dobi svoj AbortController in
+  // zaporedno številko: rezultat se uporabi samo, če je še vedno najnovejši.
+  const load = useCallback(async (signal?: AbortSignal) => {
     if (!path) return
     setLoading(true)
     setError(null)
     try {
-      setData(await apiGet<T>(path))
+      const result = await request<T>(path, 'GET', undefined, signal)
+      if (signal?.aborted) return
+      setData(result)
     } catch (e) {
+      if (signal?.aborted) return
+      if (e instanceof DOMException && e.name === 'AbortError') return
       setError(e instanceof ApiError ? e : new ApiError(500, String(e)))
     } finally {
-      setLoading(false)
+      if (!signal?.aborted) setLoading(false)
     }
   }, [path])
 
-  useEffect(() => { void reload() }, [reload, ...deps])
+  // javni `reload` ostaja BREZ argumentov (klicatelji ga uporabljajo kot
+  // `onReload`/`onClick` — dogodek se ne sme znajti na mestu `signal`)
+  const reload = useCallback(() => load(), [load])
+
+  useEffect(() => {
+    const ac = new AbortController()
+    void load(ac.signal)
+    return () => ac.abort()
+  }, [load, ...deps])
 
   return { data, loading, error, reload, setData }
 }

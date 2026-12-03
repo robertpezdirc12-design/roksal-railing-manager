@@ -4,6 +4,7 @@ import { authRateLimited } from '@/lib/rate-limit'
 import { createSession, jsonError, setSessionCookie, toSessionUser } from '@/lib/auth'
 import { writeAudit } from '@/lib/audit'
 import { demoVrata } from '@/lib/demo-access'
+import { isSameOriginMutation } from '@/lib/csrf'
 
 // /api/auth/demo — demo dostop (route-map izvirnika; zahteva DEMO_ACCESS=on)
 // R496: gesla demo računov NI VEČ v odjemalskem svežnju. Odjemalec pozna le
@@ -50,6 +51,8 @@ export async function GET () {
 }
 
 export async function POST (req: NextRequest) {
+  // R583: mutacija z lastnega izvora (CSRF) — tudi demo seja je seja.
+  if (!isSameOriginMutation(req)) return jsonError(403, 'Zahteva iz tujega izvora.')
   if (!demoEnabled()) {
     // brez stikala se pot vede, kot da ne obstaja
     return jsonError(404, 'Ni prijave.', 'Demo dostop ni vklopljen (DEMO_ACCESS).')

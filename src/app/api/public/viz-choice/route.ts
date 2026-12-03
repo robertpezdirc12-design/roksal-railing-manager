@@ -3,6 +3,7 @@ import { db } from '@/lib/db'
 import { jsonError } from '@/lib/auth'
 import { writeAudit } from '@/lib/audit'
 import { rateLimited, tokenBucketKey } from '@/lib/rate-limit'
+import { isSameOriginMutation } from '@/lib/csrf'
 import { deliverEvent, recordEvent } from '@/lib/notify'
 import { choiceSummary, VIZ_REQUEST_TYPE_LABELS, validVizChoiceInput, VIZ_TOKEN_MAX, VIZ_TOKEN_MIN } from '@/lib/viz-core'
 
@@ -29,6 +30,10 @@ import { choiceSummary, VIZ_REQUEST_TYPE_LABELS, validVizChoiceInput, VIZ_TOKEN_
 export const dynamic = 'force-dynamic'
 
 export async function POST (req: NextRequest) {
+  // R583: javna izbira variante je mutacija — samo z lastnega izvora.
+  if (!isSameOriginMutation(req)) {
+    return NextResponse.json({ error: 'Zahteva iz tujega izvora.' }, { status: 403 })
+  }
   const token = new URL(req.url).searchParams.get('token') ?? ''
   if (!token || token.length < VIZ_TOKEN_MIN || token.length > VIZ_TOKEN_MAX) {
     return NextResponse.json({ error: 'Neveljavna povezava.' }, { status: 404 })

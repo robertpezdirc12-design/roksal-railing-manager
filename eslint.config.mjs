@@ -9,15 +9,20 @@ const __dirname = dirname(__filename);
 const eslintConfig = [...nextCoreWebVitals, ...nextTypescript, {
   rules: {
     // TypeScript rules
-    "@typescript-eslint/no-explicit-any": "off",
-    "@typescript-eslint/no-unused-vars": "off",
+    // R583 (analiza 2026-12-03): prej so bile te pravila IZKLOPLJENA, zato
+    // `eslint .` ni ujel niti nedosegljive kode niti neuporabljenih spremenljivk
+    // — kakovostna vrata so bila v praksi samo slog. Zdaj so "warn": vidna so
+    // v vsakem zagonu in v urejevalniku, ne blokirajo pa obstoječe baze kode
+    // (prehod na "error" je ločen, po čiščenju po modulih).
+    "@typescript-eslint/no-explicit-any": "warn",
+    "@typescript-eslint/no-unused-vars": ["warn", { argsIgnorePattern: "^_", varsIgnorePattern: "^_", caughtErrors: "none" }],
     "@typescript-eslint/no-non-null-assertion": "off",
-    "@typescript-eslint/ban-ts-comment": "off",
+    "@typescript-eslint/ban-ts-comment": "warn",
     "@typescript-eslint/prefer-as-const": "off",
     "@typescript-eslint/no-unused-disable-directive": "off",
     
     // React rules
-    "react-hooks/exhaustive-deps": "off",
+    "react-hooks/exhaustive-deps": "warn",
     "react-hooks/purity": "off",
     "react/no-unescaped-entities": "off",
     "react/display-name": "off",
@@ -43,19 +48,19 @@ const eslintConfig = [...nextCoreWebVitals, ...nextTypescript, {
     "@next/next/no-html-link-for-pages": "off",
     
     // General JavaScript rules
-    "prefer-const": "off",
-    "no-unused-vars": "off",
+    "prefer-const": "warn",
+    "no-unused-vars": "off", // pokriva @typescript-eslint/no-unused-vars (TypeScript pozna tipe)
     "no-console": "off",
     "no-debugger": "off",
-    "no-empty": "off",
+    "no-empty": ["warn", { allowEmptyCatch: true }], // prazni catch z obrazložitvijo so vzorec te kode
     "no-irregular-whitespace": "off",
-    "no-case-declarations": "off",
-    "no-fallthrough": "off",
+    "no-case-declarations": "warn",
+    "no-fallthrough": "warn",
     "no-mixed-spaces-and-tabs": "off",
-    "no-redeclare": "off",
-    "no-undef": "off",
-    "no-unreachable": "off",
-    "no-useless-escape": "off",
+    "no-redeclare": "warn",
+    "no-undef": "off", // TypeScript to pokrije; na .ts/.tsx daje lažne pozitivce
+    "no-unreachable": "warn",
+    "no-useless-escape": "warn",
   },
 }, {
   ignores: ["node_modules/**", ".next/**", "out/**", "build/**", "next-env.d.ts", "examples/**", "skills/**", "assets/**", "prisma/*.cjs", "scripts/*.cjs", "tmp/**", ".pgdata/**", ".zscripts/**", "download/**", "upload/**"]

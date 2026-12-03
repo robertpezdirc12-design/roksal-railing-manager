@@ -5,7 +5,11 @@
 // prek /api/auth/login — ne glede na DEMO_ACCESS (demo pot je le ena od poti).
 //
 // ZATO: v produkciji ta gesla ZAVRNEMO (fail-closed). Lastnik jih mora
-// zamenjati (Uporabniki → geslo ali scripts/rotate-seed-passwords.mjs).
+// zamenjati. Poti (R584, vse tri so v README → »Prvi admin in pozabljeno geslo«):
+//   • `npm run db:passwords` → scripts/rotate-seed-passwords.mjs (zamenja gesla
+//     neposredno v bazi; edina pot, ki dela, ko se ni mogoče prijaviti);
+//   • `POST /api/auth/recovery` z `ADMIN_RECOVERY_TOKEN` (samo brskalnik/curl);
+//   • v aplikaciji: Uporabniki → geslo (ko je prijava že mogoča).
 // Izjemoma jih je mogoče dovoliti z ALLOW_PUBLIC_SEED_PASSWORDS (samo za
 // zavedno odločitev, npr. javni demo z ločeno bazo) — vrednost mora biti
 // dobesedna fraza, da je ni mogoče prilepiti po pomoti.

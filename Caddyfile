@@ -1,3 +1,19 @@
+# Caddyfile — SAMO PREDOGLEDNO OKOLJE PESKOVNIKA. NI PRODUKCIJSKA KONFIGURACIJA.
+#
+# R583 (analiza 2026-12-03, najdba P0-3): pravilo `XTransformPort` spodaj je
+# odprt predpomnilniški strežnik — vsaka zahteva na :81 z `?XTransformPort=<N>`
+# je posredovana na localhost:<N>, brez avtentikacije in brez allowlista. V
+# peskovniku je to namen (predogled poljubnega razvojnega strežnika), v javno
+# dostopni namestitvi pa pomeni dostop do VSEH lokalnih vrat, vključno z
+# vgrajenim PostgreSQL (bun run db:up, :54329).
+#
+# PRAVILO: te datoteke ne pakirajte v produkcijsko podobo in je ne postavljajte
+# na javno dostopen strežnik. Če jo potrebujete zunaj peskovnika, vezite vrata
+# na 127.0.0.1 in omejite `XTransformPort` na znan seznam portov.
+#
+# Pozitivno: glave X-Forwarded-For / X-Real-IP se PREPIŠEJO z {remote_host}
+# (vrstice 9–11), zato za tem proxyjem `requestIp()` ni ponarejljiv.
+
 :81 {
 	@transform_port_query {
 		query XTransformPort=*

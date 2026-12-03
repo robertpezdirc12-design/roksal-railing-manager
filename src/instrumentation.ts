@@ -8,6 +8,7 @@
 // Relativni uvoz (vzorec csp.ts/R543): instrumentation teče izven app
 // kompilacije — alias @/ tu ni zagotovljen, relativna pot pa vedno dela.
 import { DEMO_PROD_KEY_FRAZA, demoVrata } from './lib/demo-access'
+import { RECOVERY_ENV, RECOVERY_MIN_DOLZINA } from './lib/admin-recovery'
 
 export async function register (): Promise<void> {
   // R543 (analiza R543-a): DEMO_ACCESS=on v PRODUKCIJI pomeni, da je demo
@@ -32,6 +33,25 @@ export async function register (): Promise<void> {
           'ZAVRNJENA (dvojna vrata R551) — manjka ali ne ustreza DEMO_PROD_KEY. ' +
           `Če želite demo prijavo NAMERNO odpreti, nastavite DEMO_PROD_KEY=${DEMO_PROD_KEY_FRAZA} ` +
           '(glejte config/ENV-VARS.md).'
+      )
+    }
+  }
+  // R584: ADMIN_RECOVERY_TOKEN odpre pot za ponastavitev admin gesla prek
+  // /api/auth/recovery. Namenoma je ZAČASNA — trajno nastavljena je trajna
+  // stranska vrata v produkcijo, zato ob zagonu GLASNO opozorimo.
+  const recovery = process.env[RECOVERY_ENV]?.trim() ?? ''
+  if (recovery.length > 0) {
+    if (recovery.length < RECOVERY_MIN_DOLZINA) {
+      console.error(
+        `[R584] ${RECOVERY_ENV} je nastavljen, a PREKRATEK (${recovery.length} < ` +
+          `${RECOVERY_MIN_DOLZINA} znakov) — obnovitev admin gesla je ZAVRNJENA (503). ` +
+          'Nastavite naključno skrivnost, npr. iz `openssl rand -base64 32`, ali spremenljivko odstranite.'
+      )
+    } else {
+      console.warn(
+        `[R584] ${RECOVERY_ENV} je NASTAVLJEN — /api/auth/recovery lahko ponastavi geslo ` +
+          'administratorja (kdor pozna skrivnost). To je namenjeno SAMO obnovitvi: po uporabi ' +
+          'spremenljivko v Vercelu ODSTRANITE ali zamenjajte.'
       )
     }
   }

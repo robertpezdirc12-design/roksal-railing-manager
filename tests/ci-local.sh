@@ -4,7 +4,8 @@
 # Zakaj: GitHub Actions je porabljen (minute do 2026-11-01), .gitlab-ci.yml pa ne
 # zmore regresijskih suite-ov (nima baze s podatki). Ta skripta naredi isto kar
 # počnejo CI jobi, lokalno: typecheck + lint + migracije + seed + živa aplikacija
-# + celotna matrika iz tests/ci-matrix.sh (edini vir resnice za seznam skupin).
+# + unit testi (vitest) prek tests/ci-matrix.sh (R583: matrika r437–r573 je
+#   bila odstranjena; edini avtomatski suite so zdaj tests/unit/*.test.ts).
 #
 # Potrebuje: bun (ali npm kot izvajalec skriptov), Python 3, curl, git, bash 4+.
 #
@@ -78,21 +79,19 @@ trap cleanup EXIT
 
 mkdir -p "$LOGS"
 
-# ── 1. uskladjenost CI matrike (skupine ne smejo zaiti drug od drugih) ────────
-# ci.yml ima matriko ročno izpisano; ta preizkus opozori, kadar se razhajata.
-# R497: izjema za r464-notifications je bila odstranjena — skupina je zdaj tudi
-# v workflowu, zato mora biti na obeh straneh ista množica; sicer je bil pas rdeč
-# zaradi lastnega popravka (test je predpostavljal stanje pred njim).
-if [ -f .github/workflows/ci.yml ]; then
-  Razlika=$(diff <(grep -oE 'grupa: [^ ]+' .github/workflows/ci.yml | awk '{print $2}' | sort) \
-                  <(bash tests/ci-matrix.sh --list | sort))
-  if [ -z "$Razlika" ]; then
-    echo "── CI matrika usklajena z .github/workflows/ci.yml"
-  else
-    echo "✗ .github/workflows/ci.yml in tests/ci-matrix.sh se razhajata:"
-    echo "$Razlika"
-    Rdece=$((Rdece+1))
-  fi
+# ── 1. uskladjenost CI skupin ────────────────────────────────────────────────
+# R583: matrika r437–r573 je bila odstranjena (datotek ni več), zato primerjava
+# z `grupa:` vnosom v ci.yml nima več smisla — zdaj preverimo, da skupina, ki jo
+# --list vrne, RES obstaja in da v repozitoriju so unit testi.
+SKUPINE_LIST="$(bash tests/ci-matrix.sh --list)"
+if [ -z "$SKUPINE_LIST" ]; then
+  echo "✗ tests/ci-matrix.sh --list ne vrne nobene skupine"
+  Rdece=$((Rdece+1))
+elif ! ls tests/unit/*.test.ts >/dev/null 2>&1; then
+  echo "✗ v tests/unit ni nobenega *.test.ts — unit skupina bi bila prazna"
+  Rdece=$((Rdece+1))
+else
+  echo "── CI skupine: $(printf '%s' "$SKUPINE_LIST" | tr '\n' ' ') (unit testi prisotni)"
 fi
 
 # ── 2. varnostna zavora: samo LOKALNA baza (pas migrira in seed-a) ───────────

@@ -3,6 +3,7 @@ import { db } from '@/lib/db'
 import { authRateLimited } from '@/lib/rate-limit'
 import { createSession, hashPassword, jsonError, setSessionCookie, toSessionUser } from '@/lib/auth'
 import { writeAudit } from '@/lib/audit'
+import { isSameOriginMutation } from '@/lib/csrf'
 
 // /api/setup — začetna namestitev (route-map izvirnika: /setup)
 // GET  (javno): { needed } — ali aplikacija še nima nobenega uporabnika
@@ -35,6 +36,10 @@ export async function GET () {
 }
 
 export async function POST (req: NextRequest) {
+  // R583: namestitev je javna, a mutacija mora priti z lastnega izvora (CSRF).
+  if (!isSameOriginMutation(req)) {
+    return jsonError(403, 'Zahteva iz tujega izvora.', 'Namestitev je dovoljena samo z lastne domene.')
+  }
   // R496: okno namestitve je javno — omejimo poskuse na IP (first-comer prevzeme SYSTEM);
   // R536: tempomat je porazdeljen (baza) — await
   if (await authRateLimited(req)) {

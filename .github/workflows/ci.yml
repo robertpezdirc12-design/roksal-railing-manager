@@ -61,6 +61,9 @@ jobs:
       - run: bunx prisma generate
       - run: bunx tsc --noEmit
       - run: bun run lint
+      # R583: unit testi (vitest) so edini avtomatski suite — matrika r437–r573
+      # je bila odstranjena, `tests/ci-matrix.sh` pa zdaj izvaja prav te teste.
+      - run: bun run test
 
   build:
     name: Production build (strog TS)
@@ -101,6 +104,20 @@ jobs:
           bunx prisma migrate status
         env:
           DATABASE_URL: postgresql://ci:ci@localhost:5432/roksal
+      # R583: diagnoza drifta med shemo in migracijami (analiza §5.3: v shemi je
+      # manjkal indeks, ki je bil ustvarjen v SQL). NAMENO `continue-on-error` —
+      # dokler se obstoječi drift ne počisti, opozarja, ne blokira MR-jev.
+      - name: shema ↔ migracije (diagnostika drifta)
+        continue-on-error: true
+        run: |
+          psql "postgresql://ci:ci@localhost:5432/roksal" -c 'CREATE DATABASE roksal_shadow'
+          bunx prisma migrate diff \
+            --from-migrations prisma/migrations \
+            --to-schema-datamodel prisma/schema.prisma \
+            --shadow-database-url "postgresql://ci:ci@localhost:5432/roksal_shadow" \
+            --exit-code
+        env:
+          DATABASE_URL: postgresql://ci:ci@localhost:5432/roksal
       - name: seed (isti vir kot lokalno — dokaz popolne obnovljivosti)
         run: bun run db:seed
         env:
@@ -109,8 +126,10 @@ jobs:
           SEED_CONFIRM: YES_DEMO_DATA
 
 
-  # Opomba: regresijski testi (r437-r566) so bili one-off verifikacijske skripte,
-  # odstranjene ob profesionalnem ciscenju repozitorija. Za verifikacijo uporabi
-  # lokalne builde (bun run build) in Vercel deployment (READY/ERROR).
+  # Opomba (R583): regresijski testi r437–r573 so bili one-off verifikacijske
+  # skripte, odstranjene ob čiščenju repozitorija — in tests/ci-matrix.sh jih je
+  # še vedno skliceval (70 skupin, 0 datotek). Edini avtomatski suite so zdaj
+  # unit testi v tests/unit/ (vitest), ki tečejo v jobu `quality`. Za celovito
+  # verifikacijo uporabi še lokalni build (bun run build) in Vercel deployment.
 
   # SKUPNI REZULTAT: quality, build, migrations morajo biti zeleni.

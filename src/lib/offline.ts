@@ -25,14 +25,24 @@
 
 import { useSyncExternalStore } from 'react'
 import { useAppStore } from '@/lib/store'
+import { MAX_PHOTO_BYTES, planSyncBatches } from '@/lib/sync-batch'
 
 export const DB_NAME = 'roksal-offline'
 // v2 (R486): + shramba 'drafts' (osnutek meritve — measure-draft.ts); starejše
 // namestitve se nadgradijo brezizgubno (onupgradeneeded doda le manjkajočo).
 export const DB_VERSION = 2
-const MAX_PHOTO_BYTES = 8 * 1024 * 1024 // 8 MB dataURL-a — enako strežniški meji
+// R583: 8 MB → 3 MB. 8 MB dataURL-a je presegal platformsko mejo telesa (~4,5 MB
+// na Vercelu), zato fotografija ni mogla priti na strežnik NIKOLI — paket pa je
+// zaradi nje padel v celoti. Meja je zdaj v sync-batch.ts (en vir za oba pisalca).
 
-export type OfflineOpKind = 'meritev' | 'foto' | 'nalog-opomba' | 'nalog-status' | 'nalog-zakljucek' | 'montaza-check'
+/**
+ * Vrste operacij v offline vrsti.
+ * R583: dodan 'playbook-step' — strežnik (sync/route.ts KINDS) ga je podpiral že
+ * prej, odjemalski tip pa ga ni poznal, zato ga tipiziran klic ni mogel vstaviti.
+ */
+export type OfflineOpKind =
+  | 'meritev' | 'foto' | 'nalog-opomba' | 'nalog-status' | 'nalog-zakljucek'
+  | 'playbook-step' | 'montaza-check'
 
 export interface QueueOp {
   opId: string
@@ -251,12 +261,18 @@ export interface QueuePhotoInput {
 /**
  * Fotografija v shrambo 'photos' (KOMPRESIRAN dataUrl) + hkrati op 'foto' z
  * merilnimi podatki v payloadu — dataUrl se syncNow priloži iz photos shrambe.
- * Če je po kompresiji še vedno prevelika (> 8 MB) → napaka.
+ * Če je po kompresiji še vedno prevelika (> 3 MB, R583) → napaka.
  */
 export async function queuePhoto (input: QueuePhotoInput): Promise<{ photoId: string; opId: string }> {
-  const compressed = await compressImage(input.dataUrl)
+  // R583: ciljna meja 3 MB (base64) — pod platformsko mejo telesa zahteve.
+  // Najprej poskusimo s privzeto kompresijo; če je še vedno prevelika, stisnemo
+  // močneje (manjša dimenzija + nižja kakovost), preden uporabniku javimo napako.
+  let compressed = await compressImage(input.dataUrl)
   if (compressed.length > MAX_PHOTO_BYTES) {
-    throw new Error('Fotografija je po kompresiji še vedno prevelika (max 8 MB).')
+    compressed = await compressImage(input.dataUrl, 1280, 0.6)
+  }
+  if (compressed.length > MAX_PHOTO_BYTES) {
+    throw new Error('Fotografija je po kompresiji še vedno prevelika (največ 3 MB). Posnemite z manjšo ločljivostjo.')
   }
   const photoId = uuid()
   const photo: PhotoRecord = { photoId, dataUrl: compressed, status: 'lokalno', createdAt: new Date().toISOString() }
@@ -351,45 +367,64 @@ export async function syncNow (): Promise<SyncSummary> {
     }
 
     const token = useAppStore.getState().token
-    const res = await fetch('/api/sync', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      },
-      body: JSON.stringify({ deviceId, ops: out }),
-    })
-    if (res.status === 401) {
-      useAppStore.getState().clearAuth()
-      return { error: 'Seja je potekla — znova se prijavite.' }
-    }
-    const body = await res.json().catch(() => ({}))
-    if (!res.ok) {
-      return { error: (body as { error?: string }).error ?? `Sinhronizacija ni uspela (${res.status}).` }
-    }
+    const authHeader: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {}
 
-    const results = ((body as { data?: { results?: { opId: string; status: string; error?: string }[] } }).data?.results ?? [])
+    // R583: vrsta gre v PAKETIH (≤ 20 operacij in ≤ 3 MB telesa na paket).
+    // Prej je šel EN sam zahtevek z vsemi operacijami: nad 50 jih je strežnik
+    // zavrnil s 400 (`Preveč operacij naenkrat`), vrsta pa se ni nikoli skrčila
+    // — terenska sinhronizacija je bila po nekaj dneh TRAJNO zagozdena.
+    const batches = planSyncBatches(out)
     let ok = 0; let conflict = 0; let err = 0
-    for (const r of results) {
-      const op = ops.find((o) => o.opId === r.opId)
-      if (!op) continue
-      if (r.status === 'OK') {
-        await tx('queue', 'readwrite', (s) => s.put({ ...op, status: 'synced', syncedAt: new Date().toISOString(), error: undefined }))
-        if (op.kind === 'foto' && typeof op.payload.photoId === 'string') {
-          const photo = await tx<PhotoRecord | undefined>('photos', 'readonly', (sp) => sp.get(op.payload.photoId as string)).catch(() => undefined)
-          if (photo && photo.status === 'lokalno') {
-            await tx('photos', 'readwrite', (sp) => sp.put({ ...photo, status: 'potrjeno' }))
+
+    const applyResults = async (results: { opId: string; status: string; error?: string }[]): Promise<void> => {
+      for (const r of results) {
+        const op = ops.find((o) => o.opId === r.opId)
+        if (!op) continue
+        if (r.status === 'OK') {
+          await tx('queue', 'readwrite', (s) => s.put({ ...op, status: 'synced', syncedAt: new Date().toISOString(), error: undefined }))
+          if (op.kind === 'foto' && typeof op.payload.photoId === 'string') {
+            const photo = await tx<PhotoRecord | undefined>('photos', 'readonly', (sp) => sp.get(op.payload.photoId as string)).catch(() => undefined)
+            if (photo && photo.status === 'lokalno') {
+              await tx('photos', 'readwrite', (sp) => sp.put({ ...photo, status: 'potrjeno' }))
+            }
           }
+          ok++
+        } else if (r.status === 'CONFLICT') {
+          await tx('queue', 'readwrite', (s) => s.put({ ...op, status: 'conflict', error: r.error }))
+          conflict++
+        } else {
+          await tx('queue', 'readwrite', (s) => s.put({ ...op, status: 'error', error: r.error }))
+          err++
         }
-        ok++
-      } else if (r.status === 'CONFLICT') {
-        await tx('queue', 'readwrite', (s) => s.put({ ...op, status: 'conflict', error: r.error }))
-        conflict++
-      } else {
-        await tx('queue', 'readwrite', (s) => s.put({ ...op, status: 'error', error: r.error }))
-        err++
       }
     }
+
+    for (const batch of batches) {
+      const res = await fetch('/api/sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...authHeader },
+        body: JSON.stringify({ deviceId, ops: batch }),
+      })
+      if (res.status === 401) {
+        useAppStore.getState().clearAuth()
+        return { synced: ok, conflicts: conflict, errors: err, error: 'Seja je potekla — znova se prijavite.' }
+      }
+      const body = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        // Že uspeli paketi ostanejo uspeli (rezultati so zapisani sproti);
+        // neuspeli paket ostane v vrsti — naslednji poskus ga pobere znova.
+        await cachePut('lastSync', new Date().toISOString())
+        const sporocilo = (body as { error?: string }).error
+          ?? (res.status === 413
+            ? 'Paket je prevelik za strežnik (najverjetneje fotografija). Poskusite znova brez nje.'
+            : `Sinhronizacija ni uspela (${res.status}).`)
+        return { synced: ok, conflicts: conflict, errors: err, error: sporocilo }
+      }
+
+      const results = ((body as { data?: { results?: { opId: string; status: string; error?: string }[] } }).data?.results ?? [])
+      await applyResults(results)
+    }
+
     await cachePut('lastSync', new Date().toISOString())
     // R439: počišči zaključene zapise, starejše od 24 h (zasebnost + prostor)
     await purgeDone().catch(() => {})

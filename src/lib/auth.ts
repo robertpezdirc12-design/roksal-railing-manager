@@ -11,9 +11,8 @@
 //   if (auth instanceof NextResponse) return auth
 //   // auth.user, auth.perms
 
-import { createHash, randomBytes, randomUUID, scrypt as scryptCallback, timingSafeEqual } from 'crypto'
-import { promisify } from 'util'
-import type { ScryptOptions } from 'crypto'
+import { createHash, randomUUID } from 'crypto'
+import { isSameOriginMutation } from '@/lib/csrf'
 import type { Prisma } from '@prisma/client'
 import { NextRequest, NextResponse } from 'next/server'
 import { db } from '@/lib/db'
@@ -42,71 +41,13 @@ export function sessionTokenHash (token: string): string {
   return createHash('sha256').update(token).digest('hex')
 }
 
-// ─── Zgoščevanje gesel (R536: scrypt N=2^17 + transparentna nadgradnja) ──────
-// Format v2: `scrypt:131072:8:1:{salt}:{hash}` (6 delov; sol in hash hex, sol
-// brez pik — zato split(':') ostane nedvoumen). Parametri po OWASP: N=2^17.
-// Stari format `salt:hash` (2 dela, scrypt privzeti N=16384, r=8, p=1 —
-// PREŠIBEK po reviziji) ostane VELJAVEN za branje; ob prijavi se tiho
-// nadgradi (glej login route + passwordNeedsRehash).
-//
-// ASINHRONO: N=2^17 blokira event loop ~100 ms+; prijava/nastavitev sta redki
-// operaciji, a asinhroni scrypt je pravilen (sync bi med eno prijavo zamrznil
-// VSE sočasne zahteve tega procesa).
-const SCRYPT_N = 131_072 // 2^17 (OWASP priporočilo)
-const SCRYPT_R = 8
-const SCRYPT_P = 1
-const SCRYPT_KEYLEN = 64
-// OBVEZNO: 128*N*r (~128 MiB) presega privzetih 32 MiB Node-ovega maxmem —
-// brez tega scrypt vrže izjemo. 160 MiB pusti glavo za izvedbo.
-const SCRYPT_MAXMEM = 160 * 1024 * 1024
-
-const scryptAsync = promisify(scryptCallback) as (
-  password: string | Buffer,
-  salt: string | Buffer,
-  keylen: number,
-  options: ScryptOptions
-) => Promise<Buffer>
-
-export async function hashPassword (password: string): Promise<string> {
-  const salt = randomBytes(16).toString('hex')
-  const hash = await scryptAsync(password, salt, SCRYPT_KEYLEN, {
-    N: SCRYPT_N, r: SCRYPT_R, p: SCRYPT_P, maxmem: SCRYPT_MAXMEM,
-  })
-  return `scrypt:${SCRYPT_N}:${SCRYPT_R}:${SCRYPT_P}:${salt}:${hash.toString('hex')}`
-}
-
-export async function verifyPassword (password: string, stored: string): Promise<boolean> {
-  const parts = stored.split(':')
-  let N = 16_384, r = 8, p = 1 // privzeti parametri STAREGA formata
-  let salt = '', hash = ''
-  if (parts.length === 6 && parts[0] === 'scrypt') {
-    // v2: parametri so del zapisa
-    N = Number(parts[1]); r = Number(parts[2]); p = Number(parts[3])
-    salt = parts[4]; hash = parts[5]
-    if (!Number.isInteger(N) || N <= 0 || !Number.isInteger(r) || r <= 0 || !Number.isInteger(p) || p <= 0) return false
-  } else if (parts.length === 2) {
-    // stari format `salt:hash` (N=16384, r=8, p=1 — scryptSync privzete vrednosti izvirnika)
-    salt = parts[0]; hash = parts[1]
-  } else {
-    return false
-  }
-  if (!salt || !hash) return false
-  const test = await scryptAsync(password, salt, SCRYPT_KEYLEN, { N, r, p, maxmem: SCRYPT_MAXMEM })
-  const orig = Buffer.from(hash, 'hex')
-  return test.length === orig.length && timingSafeEqual(test, orig)
-}
-
-/** Ali shranjeni hash zahteva nadgradnjo (stari format ALI N < 2^17)?
- * Klicatelj: login — po uspešni prijavi se hash TIHO prepiše v v2
- * (transparentna nadgradnja: uporabnik ne čuti nič; brez dodatnega audita —
- * LOGIN revizija že obstaja in zapisuje ISTI dogodek; nadgradnja ne spreminja
- * poverilnic, samo njihovo obliko). */
-export function passwordNeedsRehash (stored: string): boolean {
-  const parts = stored.split(':')
-  if (parts.length !== 6 || parts[0] !== 'scrypt') return true // stari format
-  const N = Number(parts[1])
-  return !Number.isInteger(N) || N < SCRYPT_N
-}
+// ─── Zgoščevanje gesel (R536 → R584: izluščeno v svoj modul) ────────────────
+// Logika (scrypt N=2^17, format `scrypt:131072:8:1:{sol}:{hash}`, branje
+// starega formata in `passwordNeedsRehash`) živi v `src/lib/password-hash.ts` —
+// ČISTEM modulu brez Prisme, da ga lahko uvozi tudi CLI orodje
+// `scripts/rotate-seed-passwords.mjs`. Tu ostajajo IMENA nespremenjena, zato
+// obstoječi klici (`import { hashPassword } from '@/lib/auth'`) delujejo naprej.
+export { hashPassword, verifyPassword, passwordNeedsRehash } from '@/lib/password-hash'
 
 // ─── Zaklepanje računa (R536 — druga plast zavor ob IP tempomatu) ───────────
 // FIXNI (brez env): 5 zaporednih NEUSPEŠNIH prijav zaklene račun za 15 min.
@@ -206,6 +147,14 @@ export function clearSessionCookie (res: NextResponse): void {
 }
 
 export async function getSessionUser (req: NextRequest): Promise<SessionUser | null> {
+  // R583: CENTRALNO preverjanje izvora za MUTACIJE. Sem (in ne v vsako ruto
+  // posebej) zato, ker tu teče prav vsaka avtentificirana pot — tudi tistih 8
+  // mutacijskih handlerjev, ki ne kličejo `requirePermission` (odjava, geslo,
+  // preklic seje, obvestila, sync, digitalni dvojček). Bralne zahteve
+  // (GET/HEAD/OPTIONS) pomočnik vedno spusti skozi.
+  // Posledica za tuj izvor: seja se obnaša, kot da je ni (401) — fail-closed.
+  if (!isSameOriginMutation(req)) return null
+
   // R538: žeton seje prihaja iz Bearer glave (programski odjemalci/testi) ALI
   // iz httpOnly piškotka (brskalnik — XSS ga ne more prebrati); enaka sha256
   // pot za oba, smeti → zgrešeno iskanje → null (fail-closed).
@@ -224,6 +173,13 @@ export type AuthResult = { user: SessionUser; perms: string[] } | NextResponse
 
 /** Vrata 1/1: zahtevana pravica (fail-closed). */
 export async function requirePermission (req: NextRequest, perm: Permission): Promise<AuthResult> {
+  // R583: mutacije morajo priti z lastnega izvora (CSRF). Preverjanje je tu in
+  // ne v middleware.ts — v tem projektu middleware datoteke NI, ta klic pa
+  // pokrije vse avtentificirane poti na enem mestu. Bralne zahteve (GET/HEAD)
+  // pomočnik vedno spusti skozi.
+  if (!isSameOriginMutation(req)) {
+    return jsonError(403, 'Zahteva iz tujega izvora.', 'Mutacije so dovoljene samo z lastne domene.')
+  }
   const user = await getSessionUser(req)
   if (!user) return jsonError(401, 'Ni prijave.', 'Zahtevan je veljaven Authorization: Bearer žeton ali seja prek piškotka.')
   if (!user.perms.includes(perm)) {

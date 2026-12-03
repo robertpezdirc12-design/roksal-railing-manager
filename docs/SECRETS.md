@@ -60,6 +60,25 @@ gesla; produkcijski seed mora gesla prebrati iz okolja (opomba v skripti).
 Skrivnostni pregled jih NAMERNO ne išče po vzorcu gesel (preveč lažnih
 zadetkov); išče samo žetone in zasebne ključe.
 
+> **R584:** ker so ta gesla javna, jih prijava v **produkciji zavrne**
+> (`src/lib/seed-passwords.ts`). Zamenjava: `npm run db:passwords`
+> (`scripts/rotate-seed-passwords.mjs`, potrebuje `CONFIRM=YES` in `DATABASE_URL`)
+> ali `POST /api/auth/recovery` z začasno skrivnostjo `ADMIN_RECOVERY_TOKEN`
+> (≥24 znakov; po uporabi jo odstranite). Podrobnosti: README → *Prvi admin in
+> pozabljeno geslo*.
+
+## 4a. Obnovitev admina (`ADMIN_RECOVERY_TOKEN`)
+
+Začasna skrivnost (≥24 znakov), ki odpre `POST /api/auth/recovery`. Brez nje je
+pot zaprta (503). Pravila:
+
+- nastavljena SAMO za čas obnovitve, v `production` okolju, nato odstranjena;
+- primerjava v konstantnem času (`timingSafeEqual` nad SHA-256), skrivnost v
+  telesu (nikoli v URL — ne sme pristati v dnevnikih proxyja);
+- velja samo za račun z vlogo `ADMIN`; če admin že obstaja, novega ne ustvari;
+- vsaka uporaba pusti revizijo `ADMIN_RECOVERY` (kdo/kdaj/preklicanih sej);
+- `GET` na pot razkrije le `enabled: true|false`, ne skrivnosti.
+
 ## 5. Periodični pregled
 
 - `ops/secret-audit.sh` teče v vsakem CI (vsak merge).

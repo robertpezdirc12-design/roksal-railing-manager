@@ -35,8 +35,21 @@ export async function GET (req: NextRequest) {
   if (!isCronRequest(req)) {
     return jsonError(401, 'Cron pooblastilo ni veljavno.', 'Maka CRON_SECRET in glava Authorization: Bearer <secret>.')
   }
+
+  // R583: `?job=<ključ>` zažene SAMO eno opravilo. Zakaj: Vercel cron je na
+  // brezplačnem načrtu omejen na dnevni tek, retryji obvestil in webhookov pa
+  // imajo smisel pri 15 minutah (jobs.ts). Zunanji razporejevalnik (cron-job.org,
+  // GitHub Actions schedule, GitLab pipeline schedule) lahko torej kliče
+  //   GET /api/jobs/run?job=obvestila-retry   (Authorization: Bearer CRON_SECRET)
+  // brez spremembe gostovanja. Neznan ali nedovoljen ključ → 400 (fail-closed),
+  // `varnostna-kopija` pa NAMENO ni med CRON_JOB_KEYS (potrebuje tar/openssl).
+  const only = new URL(req.url).searchParams.get('job')
+  if (only !== null && only !== '' && !CRON_JOB_KEYS.includes(only)) {
+    return jsonError(400, 'Opravilo ni dovoljeno prek crona.', `Dovoljeno: ${CRON_JOB_KEYS.join(', ')}.`)
+  }
+  const keys = only ? [only] : CRON_JOB_KEYS
   const results: JobOutcome[] = []
-  for (const key of CRON_JOB_KEYS) results.push(await runOne(key, null))
+  for (const key of keys) results.push(await runOne(key, null))
   const failed = results.filter((r) => !r.ok)
   // 500 samo, kadar je katero od opravil spodletelo — JobRun dnevnik ima podrobnosti.
   const status = failed.length > 0 ? 500 : 200
