@@ -207,6 +207,14 @@ export function clearSessionCookie (res: NextResponse): void {
 }
 
 export async function getSessionUser (req: NextRequest): Promise<SessionUser | null> {
+  // R583: CENTRALNO preverjanje izvora za MUTACIJE. Sem (in ne v vsako ruto
+  // posebej) zato, ker tu teče prav vsaka avtentificirana pot — tudi tistih 8
+  // mutacijskih handlerjev, ki ne kličejo `requirePermission` (odjava, geslo,
+  // preklic seje, obvestila, sync, digitalni dvojček). Bralne zahteve
+  // (GET/HEAD/OPTIONS) pomočnik vedno spusti skozi.
+  // Posledica za tuj izvor: seja se obnaša, kot da je ni (401) — fail-closed.
+  if (!isSameOriginMutation(req)) return null
+
   // R538: žeton seje prihaja iz Bearer glave (programski odjemalci/testi) ALI
   // iz httpOnly piškotka (brskalnik — XSS ga ne more prebrati); enaka sha256
   // pot za oba, smeti → zgrešeno iskanje → null (fail-closed).

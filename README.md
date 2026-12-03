@@ -109,7 +109,7 @@ Brskalnik (PWA)                      Next.js 16 App Router                 Infra
 | Seje: 256-bitni žeton, v bazi **samo SHA-256**, `httpOnly; SameSite=Lax; Secure` piškotek, 7 dni | `src/lib/auth.ts` |
 | Dve plasti zavor: tempomat 30/min po IP (v bazi, porazdeljen) + zaklep računa (5 napak → 15 min) | `src/lib/rate-limit.ts`, `auth.ts` |
 | RBAC: 39 pravic v 5 vlogah, `requirePermission` na vsaki ruti | `src/lib/permissions-core.ts` |
-| CSRF: mutacije zahtevajo ujemajoč `Origin` (ali odsotnost — programski klienti) | `src/lib/csrf.ts` |
+| CSRF: mutacije zahtevajo ujemajoč `Origin` (ali odsotnost — programski klienti); preverjanje teče v `getSessionUser`, zato velja za **vse** avtentificirane poti | `src/lib/csrf.ts`, `src/lib/auth.ts` |
 | Javni žetoni (portal, vizualizator, pregled): 128-bitni, preklic + potek, tempomat na žeton, GDPR-vrata za fotografije | `src/app/api/public/*` |
 | Revizija: vsaka občutljiva mutacija v **isti transakciji** | `src/lib/audit.ts` |
 | Glave: `nosniff`, HSTS, `X-Frame-Options`, `Permissions-Policy`, CSP (Report-Only privzeto) | `next.config.ts`, `src/lib/csp.ts` |
