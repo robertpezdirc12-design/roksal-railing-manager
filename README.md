@@ -245,9 +245,10 @@ bash tests/ci-local.sh   # + migracije, seed, živa aplikacija, testi
 bash ops/secret-audit.sh # skrivnosti v kopiji in zgodovini
 ```
 
-120 testov v 15 datotekah. Pokrivajo čiste lib-e (`measure-engine`,
+133 testov v 17 datotekah. Pokrivajo čiste lib-e (`measure-engine`,
 `sync-batch`, `csrf`, `nav-registry`, `demo-access`, `seed-passwords`,
-`password-hash`, `admin-recovery`, `laser-meter`, `webxr-ar`, `katalog-roksal`)
+`password-hash`, `admin-recovery`, `client-ip`, `laser-meter`, `webxr-ar`,
+`katalog-roksal`)
 in **arhitekturne pogodbe**:
 
 - `api-auth-guard` — vsaka od 201 API rut mora imeti vrata (seja/pravica/cron/
@@ -257,6 +258,8 @@ in **arhitekturne pogodbe**:
 - `route-map` — vsaka stran iz `docs/ROUTE-MAP.md` mora obstajati in obratno;
   šteto v naslovu API razdelka mora ustrezati številu `route.ts` (dokument je
   R584 navajal šest strani, ki ne obstajajo);
+- `nav-deep-links` — vsak globinski skok (`section` + `tab`, `targetTab`,
+  `tabId`) mora obstajati v `nav-registry`;
 - `sync-contract` — meje paketa in vrste operacij se morajo ujemati med
   odjemalcem, Service Workerjem in strežnikom (prej so se tiho razhajale).
 
@@ -282,6 +285,10 @@ in **arhitekturne pogodbe**:
 - **Kopija in obnova:** `ops/backup.sh` (baza + repozitorij, šifrirano
   AES-256, off-site na GitLab), `ops/restore.sh --verify`, `ops/drill.sh`
   (vaja obnove iz off-site kopije).
+- **Preverjanje objave:** `.github/workflows/deploy-drift.yml` enkrat dnevno
+  primerja objavljeni build (`GET /api/public/version` → `main-<sha7>`) z
+  zadnjim commitom na `main` in pade, če se ne ujemata — zastarela objava je
+  tako vidna v Actions, ne šele pri uporabniku.
 - **Predogledno okolje:** `Caddyfile` (port 81) je orodje peskovnika
   (`XTransformPort`) — **ne sme** v javno dostopno produkcijsko podobo.
 
@@ -292,7 +299,7 @@ in **arhitekturne pogodbe**:
 | `src/app/api/` | 201 API rut (App Router) |
 | `src/app/` | strani: prijava, nastavitev, portal, javna meritev/vizualizator, pregled |
 | `src/components/roksal/` | 105 modulov + ogrodje (`app-shell`, `module-view`) |
-| `src/lib/` | 97 knjižnic; domenski motorji in infrastruktura |
+| `src/lib/` | 98 knjižnic; domenski motorji in infrastruktura |
 | `prisma/` | shema (94 modelov), 18 migracij, semenske skripte z varovalom |
 | `public/` | manifest, `sw.js` (PWA), offline stran, Roksalovi viri z `MANIFEST.json` |
 | `tests/` | unit testi (vitest), `ci-local.sh`, `ci-matrix.sh`, sonde |

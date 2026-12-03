@@ -63,9 +63,9 @@ const eslintConfig = [...nextCoreWebVitals, ...nextTypescript, {
     "no-useless-escape": "warn",
   },
 }, {
-  ignores: ["node_modules/**", ".next/**", "out/**", "build/**", "next-env.d.ts", "examples/**", "skills/**", "assets/**", "prisma/*.cjs", "scripts/*.cjs", "tmp/**", ".pgdata/**", ".zscripts/**", "download/**", "upload/**"]
-  // R437: assets/_next/static/chunks so MINIFICIRANI build artefakti rešeni iz izvirnika
-  // (recovery snapshot) — niso izvorna koda in ESLint jih ne sme preverjati (no-this-alias napake v minifikaciji).
+  ignores: ["node_modules/**", ".next/**", "out/**", "build/**", "next-env.d.ts", "examples/**", "skills/**", "prisma/*.cjs", "scripts/*.cjs", "tmp/**", ".pgdata/**", ".zscripts/**", "download/**", "upload/**"]
+  // R585: vnos "assets/**" je odstranjen skupaj z mapo (1,1 MB minificiranih
+  // build artefaktov iz izvirnika ni izvorna koda; ostaja v git zgodovini).
   // prisma/*.cjs: seed skripte uporabljajo CommonJS require (Prisma Client za Node brez bundlerja).
   // R580: scripts/*.cjs — enak vzrok kot prisma/*.cjs. eslint-config-next 'files'
   // vzorec ne zajema .cjs → plugin react-hooks NI registriran za te datoteke,

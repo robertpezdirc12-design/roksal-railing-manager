@@ -88,3 +88,7 @@ tests/__pycache__/
 /tests/r[0-9]*.sh
 /docs/RECOVERY-DRILL-*.md
 /docs/*-POROCILO-*.md
+
+# R585: ostanki obnovitve (minificirani build artefakti / posnetki strani)
+/assets/_next/
+pages-samples/
