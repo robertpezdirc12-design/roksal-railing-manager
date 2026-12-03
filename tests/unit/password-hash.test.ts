@@ -15,7 +15,7 @@ import {
 } from '../../src/lib/password-hash'
 import { JAVNA_SEED_GESLA as MIRROR, jeJavnoSeedGeslo, preveriNovoGeslo } from '../../scripts/seed-passwords.mjs'
 import { JAVNA_SEED_GESLA } from '../../src/lib/seed-passwords'
-import { novGeslo } from '../../scripts/rotate-seed-passwords.mjs'
+import { novGeslo, sqlZaCilj } from '../../scripts/rotate-seed-passwords.mjs'
 
 const scrypt = promisify(scryptCb) as (
   password: string,
@@ -117,6 +117,24 @@ describe('rotate-seed-passwords — varnostna pogodba orodja', () => {
   it('ne uvaža TypeScript datotek (mora teči z `node` brez strippanja tipov)', () => {
     expect(vir).not.toMatch(/from '\.\.\/src\/.*\.ts'/)
     expect(vir).toContain("from './password-hash.mjs'")
+  })
+
+  it('--sql izpiše SQL, ki nastavi geslo, prekine seje in pozdravi zaklep', async () => {
+    const hash = await hashPassword('GesloZaSql123!')
+    const sql = sqlZaCilj({ email: 'admin@roksal.si', name: 'Administrator', geslo: 'GesloZaSql123!', hash }) as string
+    expect(sql).toContain('INSERT INTO "User"')
+    expect(sql).toContain('ON CONFLICT (email) DO UPDATE')
+    expect(sql).toContain('"passwordHash" = EXCLUDED."passwordHash"')
+    expect(sql).toContain('"lockedUntil" = NULL')
+    expect(sql).toContain('"failedLoginCount" = 0')
+    expect(sql).toContain('DELETE FROM "Session"')
+    expect(sql).toContain(hash) // hash, ki ga verifyPassword sprejme
+    expect(sql).toContain("'cuid_admin_admin_roksal_si'") // id vsebuje e-pošto (brez trka)
+  })
+
+  it('--sql pravilno zaščiti narekovaje v e-pošti', () => {
+    const sql = sqlZaCilj({ email: "o'brien@roksal.si", name: 'X', geslo: 'g', hash: 'h' }) as string
+    expect(sql).toContain("'o''brien@roksal.si'")
   })
 
   it('ustvari naključna gesla, ki niso v javnem semenu in imajo 4 razrede', () => {

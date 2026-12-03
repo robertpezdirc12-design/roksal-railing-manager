@@ -22,6 +22,11 @@
 //   # 4) ADMIN še ne obstaja (prazna baza) → ustvari ga
 //   CONFIRM=YES DATABASE_URL='…' node scripts/rotate-seed-passwords.mjs --email admin@roksal.si --create-admin
 //
+//   # 5) BREZ povezave do baze: izpiši SQL, ki ga prilepite v Neon SQL editor
+//   #    (edina pot, ko lokalnega Node-a ali gesla baze NI — primerno tudi za
+//   #    objavljeno različico, ki tega orodja še ne vsebuje)
+//   node scripts/rotate-seed-passwords.mjs --email admin@roksal.si --generate --sql
+//
 // VARNOST: potrebuje `CONFIRM=YES` (proti pomoti), zavrne `file:` URL (SQLite iz
 // obdobja pred R464), zavrne gesla iz javnega semena in prekratka gesla, po
 // zapisu vsak hash PREVERI z `verifyPassword` in ob neujemanju vrne neuspeh.
@@ -55,13 +60,14 @@ export function novGeslo (dolzina = 16) {
 }
 
 function argumenti (argv) {
-  const out = { email: null, password: null, generate: false, createAdmin: false, help: false }
+  const out = { email: null, password: null, generate: false, createAdmin: false, help: false, sql: false }
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]
     if (a === '--email') out.email = argv[++i] ?? null
     else if (a === '--password') out.password = argv[++i] ?? null
     else if (a === '--generate') out.generate = true
     else if (a === '--create-admin') out.createAdmin = true
+    else if (a === '--sql') out.sql = true
     else if (a === '--help' || a === '-h') out.help = true
     else if (a.startsWith('--')) {
       console.error(`[gesla] neznana možnost: ${a} (glej --help)`)
@@ -84,6 +90,9 @@ function usage () {
 
   … --email admin@roksal.si --create-admin [--generate]
       → če račun ne obstaja, ga ustvari z vlogo ADMIN
+
+  … --email admin@roksal.si --generate --sql
+      → NE povezuje se z bazo; izpiše SQL za Neon SQL editor (kopiraj/zalepi)
 
 Vsak zapisan hash se takoj preveri z verifyPassword — orodje ne more "uspešno"
 zapisati gesla, ki se ne bi dalo prijaviti.`)
@@ -110,9 +119,52 @@ function sestaviCilje (args) {
   }
 }
 
+/** SQL, ki ga lastnik prilepi v Neon SQL editor (brez povezave iz tega orodja). */
+export function sqlZaCilj (cilj) {
+  const q = (v) => `'${String(v).replace(/'/g, "''")}'`
+  // id je človeško berljiv in VSEBUJE e-pošto — dva različna admina se ne
+  // zaletita v primarni ključ (id nima privzete vrednosti v bazi).
+  const id = `cuid_admin_${String(cilj.email).replace(/[^a-z0-9]+/gi, '_').toLowerCase()}`
+  return `-- R584: nastavi geslo administratorja (zamenjajte hash, če ste geslo izbrali sami)
+INSERT INTO "User" (id, email, "passwordHash", name, role, active, "failedLoginCount", "lockedUntil", "createdAt", "updatedAt")
+VALUES (${q(id)}, ${q(cilj.email)}, ${q(cilj.hash)}, ${q(cilj.name)}, 'ADMIN', TRUE, 0, NULL, now(), now())
+ON CONFLICT (email) DO UPDATE SET
+  "passwordHash" = EXCLUDED."passwordHash",
+  role = 'ADMIN',
+  active = TRUE,
+  "failedLoginCount" = 0,
+  "lockedUntil" = NULL,
+  "updatedAt" = now();
+
+-- prekliči vse obstoječe seje tega računa (geslo se je spremenilo)
+DELETE FROM "Session" WHERE "userId" = (SELECT id FROM "User" WHERE email = ${q(cilj.email)});
+`
+}
+
 async function main () {
   const args = argumenti(process.argv.slice(2))
   if (args.help) { usage(); return 0 }
+
+  // ── BREZ BAZE: --sql izpiše SQL za Neon SQL editor ───────────────────────
+  // Namen: lastnik, ki nima lokalnega Node-a ali gesla baze, in objavljena
+  // različica, ki tega orodja še ne vsebuje, morata imeti pot do gesla.
+  if (args.sql) {
+    if (!args.email) { console.error('[gesla] --sql zahteva --email …'); return 2 }
+    const cilj = sestaviCilje(args)
+    if (cilj.napaka) { console.error(`[gesla] ${cilj.napaka}`); return 2 }
+    const tarča = cilj.cilji[0]
+    tarča.hash = await hashPassword(tarča.geslo)
+    if (!await verifyPassword(tarča.geslo, tarča.hash)) {
+      console.error('[gesla] samopreverjanje hasha ni uspelo — SQL ni bil izpisan.')
+      return 1
+    }
+    console.log('\n════ SQL ZA NEON SQL EDITOR ════')
+    console.log(`  e-pošta: ${tarča.email}`)
+    console.log(`  geslo:   ${tarča.geslo}`)
+    console.log('\n' + sqlZaCilj(tarča))
+    console.log('  ⚠ Po zagonu SQL-ja se prijavite in geslo takoj zamenjajte (Uporabniki → geslo).')
+    return 0
+  }
 
   if (process.env.CONFIRM !== 'YES') {
     console.error('[gesla] ZAVRNJENO: manjka izrecna potrditev.')

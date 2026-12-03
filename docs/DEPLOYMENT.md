@@ -76,7 +76,7 @@ nato `prisma migrate deploy` (ustvari novo shemo) in deploy aplikacije. Stari po
   (odjemalec) oz. 4 MB (strežnik), telo zahteve ≤ 4,4 MB. Pri samostojnem
   gostovanju brez platformskega limita teh mej ne dvigujte brez meritve.
 - **Preverjanje pred izdajo**: `bun run typecheck && bun run lint && bun run test`
-  (117 testov) + `bash ops/secret-audit.sh` + zagon na sveži bazi z
+  (120 testov) + `bash ops/secret-audit.sh` + zagon na sveži bazi z
   `prisma migrate deploy` in `SEED_CONFIRM=YES_DEMO_DATA bun run db:seed`.
 
 ## Prvi admin in obnovitev gesla (R584)

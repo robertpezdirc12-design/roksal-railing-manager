@@ -140,7 +140,7 @@ del nje; preverite lahko tudi `GET /api/setup` → `needed`). Zaslon sam ponudi
 *začetno namestitev*; prvi vpisani račun postane `ADMIN`. Vrata se trajno
 zaprejo z vrstico `system.setup.completedAt`.
 
-**B) V bazi so demo uporabniki, geslo pa ni znano.** Dve možnosti:
+**B) V bazi so demo uporabniki, geslo pa ni znano.** Tri možnosti:
 
 1. **Skript (priporočeno).** Na svojem računalniku (Node ≥ 20) z
    `DATABASE_URL` iz Vercel → Settings → Environment Variables:
@@ -190,6 +190,32 @@ zaprejo z vrstico `system.setup.completedAt`.
    Po uporabi `ADMIN_RECOVERY_TOKEN` **odstranite** — brez njega je pot zaprta
    (503) in v produkciji ni nobene javne poti do admina.
 
+**C) Ni terminala ali pa objavljena različica teh orodij še ne vsebuje.** Geslo
+lahko nastavite kar v **Neon SQL editorju** (Neon → projekt → *SQL Editor*) —
+brez lokalnega okolja in brez nove objave. Najprej (če le imate Node) natisnite
+pripravljen SQL z geslom:
+
+```bash
+node scripts/rotate-seed-passwords.mjs --email admin@roksal.si --generate --sql
+```
+
+Nato prilepite v Neon SQL editor (hash izpiše ukaz zgoraj; v spodnji predlogi je
+zamenjan s `<sol>:<hash>`):
+
+```sql
+INSERT INTO "User" (id, email, "passwordHash", name, role, active, "failedLoginCount", "lockedUntil", "createdAt", "updatedAt")
+VALUES ('cuid_bootstrap_admin', 'admin@roksal.si', 'scrypt:131072:8:1:<sol>:<hash>', 'Administrator', 'ADMIN', TRUE, 0, NULL, now(), now())
+ON CONFLICT (email) DO UPDATE SET
+  "passwordHash" = EXCLUDED."passwordHash", role = 'ADMIN', active = TRUE,
+  "failedLoginCount" = 0, "lockedUntil" = NULL, "updatedAt" = now();
+
+DELETE FROM "Session" WHERE "userId" = (SELECT id FROM "User" WHERE email = 'admin@roksal.si');
+```
+
+> Hasha NIKOLI ne sestavljajte sami — mora biti v formatu
+> `scrypt:131072:8:1:{sol}:{hash}` (16-bajtna sol, 64-bajtni scrypt izhod), sicer
+> prijava ne uspe. Po prijavi geslo takoj zamenjajte (*Profil* → geslo).
+
 > `ALLOW_PUBLIC_SEED_PASSWORDS=YES_I_KNOW_SEED_PASSWORDS_ARE_PUBLIC` je izhod v
 > sili za javni demo z ločeno bazo. **Na produkciji ga ne uporabljajte** — z njim
 > so vrata odprta vsakomur, ki je prebral ta repozitorij.
@@ -219,7 +245,7 @@ bash tests/ci-local.sh   # + migracije, seed, živa aplikacija, testi
 bash ops/secret-audit.sh # skrivnosti v kopiji in zgodovini
 ```
 
-117 testov v 15 datotekah. Pokrivajo čiste lib-e (`measure-engine`,
+120 testov v 15 datotekah. Pokrivajo čiste lib-e (`measure-engine`,
 `sync-batch`, `csrf`, `nav-registry`, `demo-access`, `seed-passwords`,
 `password-hash`, `admin-recovery`, `laser-meter`, `webxr-ar`, `katalog-roksal`)
 in **arhitekturne pogodbe**:
