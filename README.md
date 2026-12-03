@@ -147,10 +147,17 @@ bash tests/ci-local.sh   # + migracije, seed, živa aplikacija, testi
 bash ops/secret-audit.sh # skrivnosti v kopiji in zgodovini
 ```
 
-Unit testi pokrivajo čiste lib-e (`measure-engine`, `sync-batch`, `csrf`,
-`nav-registry`, `demo-access`, `seed-passwords`, `laser-meter`, `webxr-ar`,
-`katalog-roksal`). `.github/workflows/ci.yml` zažene `typecheck`, `lint`,
-teste, strog `next build` in `prisma migrate deploy` na sveži PostgreSQL.
+76 testov v 11 datotekah. Pokrivajo čiste lib-e (`measure-engine`,
+`sync-batch`, `csrf`, `nav-registry`, `demo-access`, `seed-passwords`,
+`laser-meter`, `webxr-ar`, `katalog-roksal`) in **arhitekturne pogodbe**:
+
+- `api-auth-guard` — vsaka od 200 API rut mora imeti vrata (seja/pravica/cron/
+  javni žeton) ali biti izrecno na seznamu javnih poti z obrazložitvijo;
+- `sync-contract` — meje paketa in vrste operacij se morajo ujemati med
+  odjemalcem, Service Workerjem in strežnikom (prej so se tiho razhajale).
+
+`.github/workflows/ci.yml` zažene `typecheck`, `lint`, teste, strog
+`next build` in `prisma migrate deploy` na sveži PostgreSQL.
 
 > **Zgodovinska opomba:** regresijske skupine `r437`–`r573` so bile enkratne
 > verifikacijske skripte, odstranjene ob čiščenju repozitorija. `tests/ci-matrix.sh`

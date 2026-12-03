@@ -104,6 +104,20 @@ jobs:
           bunx prisma migrate status
         env:
           DATABASE_URL: postgresql://ci:ci@localhost:5432/roksal
+      # R583: diagnoza drifta med shemo in migracijami (analiza §5.3: v shemi je
+      # manjkal indeks, ki je bil ustvarjen v SQL). NAMENO `continue-on-error` —
+      # dokler se obstoječi drift ne počisti, opozarja, ne blokira MR-jev.
+      - name: shema ↔ migracije (diagnostika drifta)
+        continue-on-error: true
+        run: |
+          psql "postgresql://ci:ci@localhost:5432/roksal" -c 'CREATE DATABASE roksal_shadow'
+          bunx prisma migrate diff \
+            --from-migrations prisma/migrations \
+            --to-schema-datamodel prisma/schema.prisma \
+            --shadow-database-url "postgresql://ci:ci@localhost:5432/roksal_shadow" \
+            --exit-code
+        env:
+          DATABASE_URL: postgresql://ci:ci@localhost:5432/roksal
       - name: seed (isti vir kot lokalno — dokaz popolne obnovljivosti)
         run: bun run db:seed
         env:
