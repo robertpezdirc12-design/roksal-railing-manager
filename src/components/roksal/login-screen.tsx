@@ -34,6 +34,10 @@ export function LoginScreen () {
   const [suEmail, setSuEmail] = useState('')
   const [suPassword, setSuPassword] = useState('')
   const [setupBusy, setSetupBusy] = useState(false)
+  // R584: ali je v tem okolju odprta obnovitev gesla (ADMIN_RECOVERY_TOKEN).
+  // Povezava se pokaže SAMO takrat, ko pot res deluje — mrtva povezava na
+  // prijavnem ekranu bi lastnika v težavi zapeljala v slepo ulico.
+  const [recoveryOn, setRecoveryOn] = useState(false)
 
   useEffect(() => {
     let cancelled = false
@@ -43,6 +47,9 @@ export function LoginScreen () {
     apiGet<{ data: { enabled: boolean; accounts: DemoAccount[] } }>('/api/auth/demo')
       .then((res) => { if (!cancelled) setDemoAccounts(res.data.enabled ? res.data.accounts : []) })
       .catch(() => { if (!cancelled) setDemoAccounts([]) })
+    apiGet<{ data: { enabled: boolean } }>('/api/auth/recovery')
+      .then((res) => { if (!cancelled) setRecoveryOn(Boolean(res.data.enabled)) })
+      .catch(() => { if (!cancelled) setRecoveryOn(false) })
     return () => { cancelled = true }
   }, [])
 
@@ -177,6 +184,13 @@ export function LoginScreen () {
                     <Button type="submit" className="w-full" disabled={loading}>
                       {loading ? 'Nalagam prijavo…' : 'Prijava'}
                     </Button>
+                    {recoveryOn && (
+                      <p className="text-center text-xs text-muted-foreground">
+                        <a className="underline underline-offset-2 hover:text-foreground" href="/obnovitev">
+                          Pozabljeno geslo / ni admina?
+                        </a>
+                      </p>
+                    )}
                   </form>
                 </CardContent>
               </Card>

@@ -5,9 +5,12 @@ montaže ograj, fasad in teras: CRM, ponudbe s podpisom, proizvodnja, teren
 (tudi brez signala), računi in **fotomontaža PREJ/POTEM** iz uradnih Roksalovih
 gradiv.
 
-> **Stanje:** izdaja **v1.77.4**, iteracija **R583**.
-> Zadnja sprememba: temeljita analiza (`docs/ANALIZA-2026-12-03.md`) in
-> popravki — paketna sinhronizacija, CSRF/izvor, meje fotografij, IA, CI.
+> **Stanje:** izdaja **v1.78.0**, iteracija **R584**.
+> Zadnja sprememba: **pot do prvega admina v produkciji** — zakaj `Admin123!` na
+> Vercelu ne deluje in kako priti noter (`scripts/rotate-seed-passwords.mjs`,
+> `/api/auth/recovery`). Pred tem (R583): temeljita analiza
+> (`docs/ANALIZA-2026-12-03.md`) in popravki — paketna sinhronizacija,
+> CSRF/izvor, meje fotografij, IA, CI.
 > Zgodovina razvoja (R120–R582) je v [`docs/ZGODOVINA.md`](docs/ZGODOVINA.md).
 
 ---
@@ -18,13 +21,14 @@ gradiv.
 2. [Hitri začetek](#hitri-začetek)
 3. [Arhitektura](#arhitektura)
 4. [Varnost](#varnost)
-5. [Teren brez signala (offline/PWA)](#teren-brez-signala-offlinepwa)
-6. [Testiranje in CI](#testiranje-in-ci)
-7. [Operacije in uvajanje](#operacije-in-uvajanje)
-8. [Struktura repozitorija](#struktura-repozitorija)
-9. [Konvencije](#konvencije)
-10. [Znane omejitve](#znane-omejitve)
-11. [Dokumentacija](#dokumentacija)
+5. [Prvi admin in pozabljeno geslo](#prvi-admin-in-pozabljeno-geslo)
+6. [Teren brez signala (offline/PWA)](#teren-brez-signala-offlinepwa)
+7. [Testiranje in CI](#testiranje-in-ci)
+8. [Operacije in uvajanje](#operacije-in-uvajanje)
+9. [Struktura repozitorija](#struktura-repozitorija)
+10. [Konvencije](#konvencije)
+11. [Znane omejitve](#znane-omejitve)
+12. [Dokumentacija](#dokumentacija)
 
 ---
 
@@ -105,7 +109,7 @@ Brskalnik (PWA)                      Next.js 16 App Router                 Infra
 
 | Ukrep | Kje |
 |---|---|
-| Gesla: scrypt N=2¹⁷ (OWASP), sol na geslo, samodejna nadgradnja starih hashov | `src/lib/auth.ts` |
+| Gesla: scrypt N=2¹⁷ (OWASP), sol na geslo, samodejna nadgradnja starih hashov (`scrypt:131072:8:1:…`) | `src/lib/password-hash.ts` (izvoženo tudi iz `auth.ts`) |
 | Seje: 256-bitni žeton, v bazi **samo SHA-256**, `httpOnly; SameSite=Lax; Secure` piškotek, 7 dni | `src/lib/auth.ts` |
 | Dve plasti zavor: tempomat 30/min po IP (v bazi, porazdeljen) + zaklep računa (5 napak → 15 min) | `src/lib/rate-limit.ts`, `auth.ts` |
 | RBAC: 39 pravic v 5 vlogah, `requirePermission` na vsaki ruti | `src/lib/permissions-core.ts` |
@@ -115,12 +119,80 @@ Brskalnik (PWA)                      Next.js 16 App Router                 Infra
 | Glave: `nosniff`, HSTS, `X-Frame-Options`, `Permissions-Policy`, CSP (Report-Only privzeto) | `next.config.ts`, `src/lib/csp.ts` |
 | Namestitev: atomarni prevzem prek `Setting` PK (P2002 = nekdo drug je bil prvi) | `src/app/api/setup/route.ts` |
 | Demo: dvojna vrata v produkciji (`DEMO_ACCESS` + `DEMO_PROD_KEY`), javno seed geslo zavrnjeno | `src/lib/demo-access.ts`, `src/lib/seed-passwords.ts` |
+| Obnovitev admina v produkciji: samo z `ADMIN_RECOVERY_TOKEN` (≥24 znakov, primerjava v konstantnem času); brez njega **503** | `src/lib/admin-recovery.ts`, `src/app/api/auth/recovery/route.ts` |
 | Skrivnosti: `bash ops/secret-audit.sh` pregleda delovno kopijo **in** zgodovino | `ops/secret-audit.sh` |
 
 > Vklop izvršilnega CSP: `CSP_MODE=enforce` (po pregledu tabele `CspReport`;
 > zavihek *Varnost → CSP poročila* pokaže pripravljenost). `CSP_FRAME_ANCESTORS`
 > je neobvezen — privzeto je direktiva izpuščena (vgrajeni PDF predogled),
 > clickjacking krije `X-Frame-Options: SAMEORIGIN`.
+
+## Prvi admin in pozabljeno geslo
+
+**Zakaj `Admin123!` na produkciji ne deluje.** Gesla iz javnega semena
+(`prisma/seed.cjs`) so zapisana v tem repozitoriju, zato jih prijava v
+produkciji **namerno zavrne** (`src/lib/seed-passwords.ts`, R578) — odgovor je
+videti kot napačno geslo. Če baza na strežniku ni bila nikoli semena, admina
+sploh ni. Zato sta podprti dve poti:
+
+**A) Baza še nima uporabnikov.** Odprite korensko stran `/` (prijavni zaslon je
+del nje; preverite lahko tudi `GET /api/setup` → `needed`). Zaslon sam ponudi
+*začetno namestitev*; prvi vpisani račun postane `ADMIN`. Vrata se trajno
+zaprejo z vrstico `system.setup.completedAt`.
+
+**B) V bazi so demo uporabniki, geslo pa ni znano.** Dve možnosti:
+
+1. **Skript (priporočeno).** Na svojem računalniku (Node ≥ 20) z
+   `DATABASE_URL` iz Vercel → Settings → Environment Variables:
+
+   ```bash
+   # vsem obstoječim demo računom novo naključno geslo (izpiše jih enkrat)
+   CONFIRM=YES DATABASE_URL='postgresql://…' npm run db:passwords
+
+   # samo admin, z lastnim geslom
+   CONFIRM=YES DATABASE_URL='postgresql://…' \
+     npm run db:passwords -- --email admin@roksal.si --password 'Rok2026-Railing!'
+
+   # admina še ni → ustvari ga
+   CONFIRM=YES DATABASE_URL='postgresql://…' \
+     npm run db:passwords -- --email admin@roksal.si --create-admin
+
+   # gesla ne želite vpisovati v zgodovino lupine → naj ga orodje ustvari
+   CONFIRM=YES DATABASE_URL='postgresql://…' \
+     npm run db:passwords -- --email admin@roksal.si --generate
+   ```
+
+   Orodje poleg gesla počisti zaklep računa (`lockedUntil`, `failedLoginCount`)
+   in prekliče obstoječe seje; vsak zapisan hash takoj preveri s pravo
+   `verifyPassword`, zato »uspešen« zapis, ki se ne bi dal prijaviti, ni mogoč.
+   Javnih seed gesel ne sprejme.
+
+2. **Brez lokalnega okolja (samo brskalnik).** V Vercelu nastavite
+   `ADMIN_RECOVERY_TOKEN` (naključnih ≥ 24 znakov, npr. `openssl rand -base64 32`),
+   znova objavite in pokličite pot:
+
+   ```bash
+   curl -X POST https://<vaša-domena>/api/auth/recovery \
+     -H 'Content-Type: application/json' \
+     -d '{"token":"<skrivnost>","email":"admin@roksal.si","password":"Rok2026-Railing!"}'
+   ```
+
+   Enako lahko storite **brez terminalskega okna**: v Vercelu nastavite
+   `ADMIN_RECOVERY_TOKEN`, znova objavite in odprite `https://<vaša-domena>/obnovitev`
+   — obrazec vpiše skrivnost, e-pošto in (neobvezno) novo geslo; če gesla ne
+   vpišete, ga stran prikaže **enkrat**. Povezava *Pozabljeno geslo* se na
+   prijavnem zaslonu pokaže samo, ko je skrivnost nastavljena.
+
+   Brez gesla v telesu ga odgovor vrne enkrat (`Cache-Control: no-store`);
+   `GET` na isto pot pove le, ali je obnovitev omogočena. Pot prekliče seje,
+   počisti zaklep in zapiše revizijo `ADMIN_RECOVERY`. Ponastavi lahko **samo
+   administratorski račun**; če admin že obstaja, novega ne ustvari.
+   Po uporabi `ADMIN_RECOVERY_TOKEN` **odstranite** — brez njega je pot zaprta
+   (503) in v produkciji ni nobene javne poti do admina.
+
+> `ALLOW_PUBLIC_SEED_PASSWORDS=YES_I_KNOW_SEED_PASSWORDS_ARE_PUBLIC` je izhod v
+> sili za javni demo z ločeno bazo. **Na produkciji ga ne uporabljajte** — z njim
+> so vrata odprta vsakomur, ki je prebral ta repozitorij.
 
 ## Teren brez signala (offline/PWA)
 
@@ -147,12 +219,18 @@ bash tests/ci-local.sh   # + migracije, seed, živa aplikacija, testi
 bash ops/secret-audit.sh # skrivnosti v kopiji in zgodovini
 ```
 
-86 testov v 12 datotekah. Pokrivajo čiste lib-e (`measure-engine`,
+117 testov v 15 datotekah. Pokrivajo čiste lib-e (`measure-engine`,
 `sync-batch`, `csrf`, `nav-registry`, `demo-access`, `seed-passwords`,
-`laser-meter`, `webxr-ar`, `katalog-roksal`) in **arhitekturne pogodbe**:
+`password-hash`, `admin-recovery`, `laser-meter`, `webxr-ar`, `katalog-roksal`)
+in **arhitekturne pogodbe**:
 
-- `api-auth-guard` — vsaka od 200 API rut mora imeti vrata (seja/pravica/cron/
+- `api-auth-guard` — vsaka od 201 API rut mora imeti vrata (seja/pravica/cron/
   javni žeton) ali biti izrecno na seznamu javnih poti z obrazložitvijo;
+- `password-hash` — hash iz CLI zrcala (`scripts/password-hash.mjs`) mora
+  prestati `verifyPassword` aplikacije in obratno (gesla se ne smejo razhajati);
+- `route-map` — vsaka stran iz `docs/ROUTE-MAP.md` mora obstajati in obratno;
+  šteto v naslovu API razdelka mora ustrezati številu `route.ts` (dokument je
+  R584 navajal šest strani, ki ne obstajajo);
 - `sync-contract` — meje paketa in vrste operacij se morajo ujemati med
   odjemalcem, Service Workerjem in strežnikom (prej so se tiho razhajale).
 
@@ -185,10 +263,10 @@ bash ops/secret-audit.sh # skrivnosti v kopiji in zgodovini
 
 | Pot | Vsebina |
 |---|---|
-| `src/app/api/` | 200 API rut (App Router) |
+| `src/app/api/` | 201 API rut (App Router) |
 | `src/app/` | strani: prijava, nastavitev, portal, javna meritev/vizualizator, pregled |
 | `src/components/roksal/` | 105 modulov + ogrodje (`app-shell`, `module-view`) |
-| `src/lib/` | 93 knjižnic; domenski motorji in infrastruktura |
+| `src/lib/` | 97 knjižnic; domenski motorji in infrastruktura |
 | `prisma/` | shema (94 modelov), 18 migracij, semenske skripte z varovalom |
 | `public/` | manifest, `sw.js` (PWA), offline stran, Roksalovi viri z `MANIFEST.json` |
 | `tests/` | unit testi (vitest), `ci-local.sh`, `ci-matrix.sh`, sonde |

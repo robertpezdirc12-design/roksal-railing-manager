@@ -21,6 +21,7 @@
     "db:seed:test": "node prisma/seed-guard.cjs && node prisma/seed-test.cjs",
     "db:reset": "node prisma/seed-guard.cjs --reset && prisma migrate reset",
     "db:mark-production": "node prisma/mark-production.cjs",
+    "db:passwords": "node scripts/rotate-seed-passwords.mjs",
     "test": "vitest run",
     "test:watch": "vitest"
   },

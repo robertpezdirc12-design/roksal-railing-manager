@@ -7,24 +7,28 @@
 
 | Ruta | Tip | Opis |
 |---|---|---|
-| `/` | ○ statična | Domača stran (preusmeri na login) |
-| `/login` | ○ statična | Prijava |
-| `/setup` | ƒ dinamična | Inicialna nastavitev |
-| `/aktivacija/[token]` | ƒ dinamična | Aktivacija uporabnika |
-| `/portal/[token]` | ƒ dinamična | Portal stranke ("Portal stranke — Roksal d.o.o.") |
-| `/m/[token]` | ƒ dinamična | Javna meritev (share link) |
-| `/p/[id]` | ƒ dinamična | Javni projekt |
+| `/` | ○ statična | Edina aplikacijska stran: prijavni zaslon **ali** ogrodje z IA (DANES \| PROJEKTI \| ZAJEM \| PISARNA \| PROFIL) — odloči seja v odjemalcu |
+| `/demo` | ○ statična | Javna predstavitvena stran + demo prijava (`/api/auth/demo`) |
+| `/v/[token]` | ƒ dinamična | Javni vizualizator (žeton `VizLink`), `noindex` |
+| `/obnovitev` | ○ statična | R584: obnovitev gesla ADMIN-a (obrazec za `/api/auth/recovery`), `noindex` |
 | `/_not-found` | ○ statična | 404 |
 
+> **R584:** tabela je bila zastarela — navajala je `/login`, `/setup`,
+> `/aktivacija/[token]`, `/portal/[token]`, `/m/[token]` in `/p/[id]`, ki v
+> App Routerju **ne obstajajo** (`find src/app -name page.tsx` vrne štiri
+> datoteke). Prijava in začetna namestitev sta del strani `/`; portal, meritev
+> in javni projekt se izrisujejo v ogrodju prek API-ja. Popravljeno.
+>
 > **R583:** vrstica „Globalni middleware (Proxy)“ je bila napačna — v
 > repozitoriju datoteke `src/middleware.ts` NI. Avtentikacija in avtorizacija
 > tečeta v vsaki ruti posebej (`requirePermission`, 175 rut), CSRF pa preverja
 > `src/lib/csrf.ts`. Če kdaj nastane globalni middleware, ta vrstica dobi vsebino.
 
-## API rute (200)
+## API rute (201)
 
-> R583: šteto kot `find src/app/api -name route.ts | wc -l` = 200. Prejšnja
-> oznaka „130+“ je zaostala za razvojem.
+> R584: šteto kot `find src/app/api -name route.ts | wc -l` = 201. Prejšnja
+> oznaka „130+“ je zaostala za razvojem; R583 je popravila na 200, R584 dodala
+> `/api/auth/recovery`.
 
 ### Avtentikacija & uporabniki
 - `GET/POST /api/auth` — seja
@@ -33,9 +37,12 @@
 - `POST /api/auth/logout` — odjava
 - `POST /api/auth/password` — sprememba gesla
 - `POST /api/auth/register` — registracija
+- `GET/POST /api/auth/recovery` — R584 obnovitev gesla ADMIN-a; zahteva
+  `ADMIN_RECOVERY_TOKEN` (brez njega 503), skrivnost v telesu, revizija
+  `ADMIN_RECOVERY`, preklic sej + počiščen zaklep računa
 - `GET /api/auth/sessions` · `DELETE /api/auth/sessions/[id]` — seje
 - `GET/POST /api/users` · `POST /api/users/activate`
-- `POST /api/setup` — inicialni setup
+- `GET/POST /api/setup` — inicialni setup (GET: `needed`; POST: prvi ADMIN)
 
 ### CRM & prodaja
 - `GET/POST /api/leads` · `GET/PATCH/DELETE /api/leads/[id]`

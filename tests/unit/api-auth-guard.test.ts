@@ -19,6 +19,7 @@ const PUBLIC_ROUTES: Record<string, string> = {
   'src/app/api/auth/login/route.ts': 'prijava — poverilnice so telo zahteve (tempomat po IP + zaklep računa)',
   'src/app/api/auth/demo/route.ts': 'demo prijava — dvojna vrata (DEMO_ACCESS + DEMO_PROD_KEY) + tempomat',
   'src/app/api/setup/route.ts': 'prva namestitev — atomarni prevzem + tempomat + samo ko ni uporabnikov',
+  'src/app/api/auth/recovery/route.ts': 'R584 obnovitev admin gesla — skrivnost ADMIN_RECOVERY_TOKEN (≥24 znakov, konstantni čas) v telesu, brez nje 503, tempomat',
   'src/app/api/csp-report/route.ts': 'CSP poročilo pošlje brskalnik sam; tempomat 30/min + samo 3 varna polja',
   'src/app/api/health/route.ts': 'zdravje za nadzornike (samo SELECT 1)',
   'src/app/api/public/health/route.ts': 'javno zdravje za relejni pas in nadzornike',

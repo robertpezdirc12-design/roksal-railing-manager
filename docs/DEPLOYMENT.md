@@ -76,5 +76,17 @@ nato `prisma migrate deploy` (ustvari novo shemo) in deploy aplikacije. Stari po
   (odjemalec) oz. 4 MB (strežnik), telo zahteve ≤ 4,4 MB. Pri samostojnem
   gostovanju brez platformskega limita teh mej ne dvigujte brez meritve.
 - **Preverjanje pred izdajo**: `bun run typecheck && bun run lint && bun run test`
-  (76 testov) + `bash ops/secret-audit.sh` + zagon na sveži bazi z
+  (117 testov) + `bash ops/secret-audit.sh` + zagon na sveži bazi z
   `prisma migrate deploy` in `SEED_CONFIRM=YES_DEMO_DATA bun run db:seed`.
+
+## Prvi admin in obnovitev gesla (R584)
+
+Podrobna navodila so v README → *Prvi admin in pozabljeno geslo*. Na kratko:
+
+- prazna baza: korenska stran `/` ponudi začetno namestitev (`POST /api/setup`), prvi
+  račun postane `ADMIN`; vrata se trajno zaprejo z `system.setup.completedAt`;
+- baza s semenskimi uporabniki: javna demo gesla so v produkciji **zavrnjena**,
+  zato zaženite `npm run db:passwords` (z produkcijskim `DATABASE_URL`) ali
+  začasno nastavite `ADMIN_RECOVERY_TOKEN` in uporabite stran `/obnovitev`
+  (obrazec) ali `POST /api/auth/recovery`;
+- `ALLOW_PUBLIC_SEED_PASSWORDS` na produkciji **ne** uporabljajte.
