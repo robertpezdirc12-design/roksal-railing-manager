@@ -147,7 +147,7 @@ bash tests/ci-local.sh   # + migracije, seed, živa aplikacija, testi
 bash ops/secret-audit.sh # skrivnosti v kopiji in zgodovini
 ```
 
-76 testov v 11 datotekah. Pokrivajo čiste lib-e (`measure-engine`,
+86 testov v 12 datotekah. Pokrivajo čiste lib-e (`measure-engine`,
 `sync-batch`, `csrf`, `nav-registry`, `demo-access`, `seed-passwords`,
 `laser-meter`, `webxr-ar`, `katalog-roksal`) in **arhitekturne pogodbe**:
 
@@ -170,6 +170,8 @@ bash ops/secret-audit.sh # skrivnosti v kopiji in zgodovini
   izključno skozi `prisma migrate deploy`; `db:push` je razvojno orodje in se
   zavrne brez izrecne potrditve.
 - **Vzdrževalna opravila:** `GET /api/jobs/run` (Vercel cron, `CRON_SECRET`);
+  `GET /api/jobs/run?job=<ključ>` za eno opravilo iz zunanjega razporejevalnika
+  (npr. retryje na 15 min, ko gostovanje dovoli le dnevni cron);
   `POST /api/jobs/run { key }` za ročni zagon (`security.read`). Opravila:
   `seje-gc`, `portal-gc`, `obvestila-gc`, `obvestila-retry`, `webhook-retry`,
   `csp-gc`; `varnostna-kopija` je ročna (`ops/backup.sh`).

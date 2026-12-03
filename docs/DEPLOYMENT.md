@@ -61,8 +61,11 @@ nato `prisma migrate deploy` (ustvari novo shemo) in deploy aplikacije. Stari po
 
 - **Vzdrževalni cron teče enkrat dnevno** (`vercel.json`, `30 3 * * *`). Retryji
   obvestil (`obvestila-retry`) in webhookov (`webhook-retry`) so zato zamaknjeni
-  do naslednjega teka. Na plačljivem načrtu se interval skrajša (`*/15` za retry,
-  `*/5` za `seje-gc`); brez tega je zamuda pričakovana in dokumentirana.
+  do naslednjega teka. Dve možnosti brez menjave načrta: (a) zunanji
+  razporejevalnik (cron-job.org, GitHub Actions schedule, GitLab schedule)
+  kliče `GET /api/jobs/run?job=obvestila-retry` s
+  `Authorization: Bearer $CRON_SECRET` vsakih 15 min; (b) na plačljivem načrtu
+  se interval v `vercel.json` skrajša (`*/15` za retry, `*/5` za `seje-gc`).
 - **`Caddyfile` v korenu ni produkcijska konfiguracija** — je orodje predogleda
   peskovnika (`XTransformPort`). V produkcijsko podobo ne sodi.
 - **CSRF**: mutacije zahtevajo ujemajoč `Origin` (`src/lib/csrf.ts`, klic v
