@@ -51,6 +51,40 @@ const API_CACHE = `${VERSION}-api` // R552: rezerva GET /api branja ob izpadu
 const SYNC_TAG = 'roksal-sync'
 const MAX_API_CACHE_BYTES = 512 * 1024 // R552: varovalka proti napihnjenim odgovorom
 
+// R583: PAKETI sinhronizacije — ZRCALO src/lib/sync-batch.ts. SW je ločena
+// skripta in ne sme uvažati iz src/, zato je logika tu ponovljena. Meji sta
+// pod strežniškima (50 operacij / ~4,5 MB telesa): 20 in 3 MB. Brez tega je
+// vrsta nad 50 operacij padla na 400 in se ni nikoli več izpraznila.
+const SYNC_BATCH_MAX_OPS = 20
+const SYNC_BATCH_MAX_BYTES = 3 * 1024 * 1024
+
+function estimateItemBytes (item) {
+  try {
+    return JSON.stringify(item).length
+  } catch {
+    return SYNC_BATCH_MAX_BYTES
+  }
+}
+
+/** Razreži operacije v pakete po številu IN ocenjeni velikosti (vrstni red ohranjen). */
+function planSyncBatches (items) {
+  const batches = []
+  let current = []
+  let bytes = 0
+  for (const item of items) {
+    const size = estimateItemBytes(item)
+    if (current.length > 0 && (current.length + 1 > SYNC_BATCH_MAX_OPS || bytes + size > SYNC_BATCH_MAX_BYTES)) {
+      batches.push(current)
+      current = []
+      bytes = 0
+    }
+    current.push(item)
+    bytes += size
+  }
+  if (current.length > 0) batches.push(current)
+  return batches
+}
+
 // viri app shella, ki jih predpomnimo ob namestitvi
 const SHELL_URLS = ['/', '/offline.html']
 
@@ -184,32 +218,36 @@ async function swSync () {
       await cachePutVal(db, 'deviceId', deviceId)
     }
 
-    // httpOnly piškotek roksal_session se priloži sam (isti izvor, R538)
-    const res = await fetch('/api/sync', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ deviceId, ops: out }),
-    })
-    if (res.status === 401) return // seja potekla — tiho, brez ponavljanja
-    if (!res.ok) throw new Error(`sync ${res.status}`) // throw → brskalnik ponovi
+    // R583: paketi (≤ 20 operacij in ≤ 3 MB) — en sam zahtevek z vso vrsto je
+    // nad 50 operacij padel na 400 in vrsta se ni nikoli izpraznila.
+    for (const batch of planSyncBatches(out)) {
+      // httpOnly piškotek roksal_session se priloži sam (isti izvor, R538)
+      const res = await fetch('/api/sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ deviceId, ops: batch }),
+      })
+      if (res.status === 401) return // seja potekla — tiho, brez ponavljanja
+      if (!res.ok) throw new Error(`sync ${res.status}`) // throw → brskalnik ponovi
 
-    const body = await res.json().catch(() => ({}))
-    const results = (body && body.data && body.data.results) || []
-    for (const r of results) {
-      const op = ops.find((o) => o.opId === r.opId)
-      if (!op) continue
-      if (r.status === 'OK') {
-        await putOne(db, 'queue', { ...op, status: 'synced', syncedAt: new Date().toISOString(), error: undefined })
-        if (op.kind === 'foto' && typeof op.payload.photoId === 'string') {
-          const photo = await getOne(db, 'photos', op.payload.photoId)
-          if (photo && photo.status === 'lokalno') {
-            await putOne(db, 'photos', { ...photo, status: 'potrjeno' })
+      const body = await res.json().catch(() => ({}))
+      const results = (body && body.data && body.data.results) || []
+      for (const r of results) {
+        const op = ops.find((o) => o.opId === r.opId)
+        if (!op) continue
+        if (r.status === 'OK') {
+          await putOne(db, 'queue', { ...op, status: 'synced', syncedAt: new Date().toISOString(), error: undefined })
+          if (op.kind === 'foto' && typeof op.payload.photoId === 'string') {
+            const photo = await getOne(db, 'photos', op.payload.photoId)
+            if (photo && photo.status === 'lokalno') {
+              await putOne(db, 'photos', { ...photo, status: 'potrjeno' })
+            }
           }
+        } else if (r.status === 'CONFLICT') {
+          await putOne(db, 'queue', { ...op, status: 'conflict', error: r.error })
+        } else {
+          await putOne(db, 'queue', { ...op, status: 'error', error: r.error })
         }
-      } else if (r.status === 'CONFLICT') {
-        await putOne(db, 'queue', { ...op, status: 'conflict', error: r.error })
-      } else {
-        await putOne(db, 'queue', { ...op, status: 'error', error: r.error })
       }
     }
     await cachePutVal(db, 'lastSync', new Date().toISOString())

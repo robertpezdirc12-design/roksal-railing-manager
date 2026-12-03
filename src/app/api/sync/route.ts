@@ -44,8 +44,12 @@ const TYPES = ['OGRAJA', 'BALUSTRADA', 'NAGIB', 'OSTANEO']
 const KINDS = ['meritev', 'foto', 'nalog-opomba', 'nalog-status', 'nalog-zakljucek', 'playbook-step', 'montaza-check'] as const
 type SyncKind = (typeof KINDS)[number]
 
-const MAX_OPS = 50
-const MAX_PHOTO_BYTES = 8 * 1024 * 1024 // 8 MB dataURL-a (~6 MB slike) — enako measure/photo
+const MAX_OPS = 50 // trda meja paketa; odjemalec se drži 20 (sync-batch.ts)
+const MAX_PHOTO_BYTES = 4 * 1024 * 1024 // R583: 8 MB → 4 MB (dataURL); odjemalec cilja 3 MB
+// R583: meja telesa zahteve. Platforma (Vercel) telo nad ~4,5 MB zavrne s 413
+// ŠE PREDEN koda teče; ta meja je tu zato, da samohostirana namestitev dobi
+// jasno slovensko napako namesto praznega 413 od proxyja.
+const MAX_BODY_BYTES = 4_400_000
 
 interface SyncOpIn { opId: string; kind: string; payload: unknown; clientTs?: string }
 interface SyncResult { opId: string; status: 'OK' | 'CONFLICT' | 'ERROR'; data?: unknown; error?: string }
@@ -346,7 +350,7 @@ async function opFoto (
     return { error: 'Manjka fotografija. Pričakovan je dataUrl (data:image/…;base64).' }
   }
   if (dataUrl.length > MAX_PHOTO_BYTES) {
-    return { error: 'Fotografija je prevelika. Največja dovoljena velikost je 8 MB.' }
+    return { error: 'Fotografija je prevelika. Največja dovoljena velikost je 4 MB.' }
   }
 
   // R522: oznaka detajla — fail-closed (neznana oznaka je napaka, ker jo je
@@ -520,6 +524,17 @@ async function opTransition (
 export async function POST (req: NextRequest) {
   const user = await getSessionUser(req)
   if (!user) return jsonError(401, 'Ni prijave.', 'Zahtevan je veljaven Authorization: Bearer žeton.')
+
+  // R583: velikost zahteve preverimo PRED branjem telesa. Platforma telo nad
+  // ~4,5 MB zavrne sama (413 brez našega sporočila); tu dobimo jasno napako.
+  const declared = Number(req.headers.get('content-length') ?? '0')
+  if (Number.isFinite(declared) && declared > MAX_BODY_BYTES) {
+    return jsonError(
+      413,
+      'Zahteva je prevelika.',
+      `Največ ${Math.round(MAX_BODY_BYTES / 1024)} KB na zahtevo. Fotografije pošiljajte posamioma (vsaka največ 3 MB).`
+    )
+  }
 
   const body = await req.json().catch(() => null)
   if (!body || typeof body !== 'object') return jsonError(400, 'Neveljavno telo zahteve.')

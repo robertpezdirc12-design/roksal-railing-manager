@@ -1,15 +1,22 @@
-// nav-registry — REKONSTRUKCIJA R431 → IA R448 (issue #7 §11, ciljna struktura)
+// nav-registry — REKONSTRUKCIJA R431 → IA R448 (issue #7 §11), KONSOLIDACIJA R544
 // EN VIR navigacije. Čist client-safe lib — NIČ strežniških uvozov.
-// IA (R448 §11): DANES | PRODAJA | PROJEKTI | OPERATIVA | SKLADIŠČE | KATALOG |
-// FINANCE | SERVIS | POROČILA | VARNOST | PROFIL — 42 zavihkov v 11 sekcijah (R544 uskladitev; R545 +CSP poročila)
-// (R481: +Integracije v Varnost).
-// Zavihki (id + gate) so NEspremenjeni — spreminja se samo razvrstitev.
+//
+// R583 (analiza 2026-12-03): prejšnji komentar je trdil „42 zavihkov v 11
+// sekcijah“, `SectionId` je našteval 11 vrednosti, dejanski SECTIONS pa ima
+// **5** sekcij (R544 jih je združil: DANES | PRODAJA+KATALOG+FINANCE+SERVIS+
+// POROČILA+VARNOST → PROJEKTI/OPERATIVA/SKLADIŠČE). Šest zastarelih vrednosti
+// (prodaja, katalog, finance, servis, porocila, varnost) je bila past za vsako
+// novo kodo — ob prehodu na drug tip bi TypeScript tiho sprejel sekcijo, ki
+// ne obstaja. Zdaj je tip USKLAJEN s SECTIONS; skladnost preverja
+// tests/unit/nav-registry.test.ts.
+//
+// Zavihki (id + gate) so pri konsolidaciji NEspremenjeni — spremenila se je
+// samo razvrstitev. 42 zavihkov ostaja; 16 jih je v „Projekti“, zato app-shell
+// za sekcije z več kot 8 zavihki ponudi tudi izbirnik (mobilni „Vsi“).
 
 import type { Permission } from './permissions-core'
 
-export type SectionId =
-  | 'danes' | 'prodaja' | 'projekti' | 'operativa' | 'skladisce' | 'katalog'
-  | 'finance' | 'servis' | 'porocila' | 'varnost' | 'profil'
+export type SectionId = 'danes' | 'projekti' | 'operativa' | 'skladisce' | 'profil'
 
 export interface TabDef {
   id: string
@@ -24,7 +31,8 @@ export interface SectionDef {
   tabs: TabDef[]
 }
 
-// 42 zavihkov v 11 sekcijah — ciljna poslovna IA (R448; R481 +Integracije; R544 uskladitev; R545 +CSP poročila)
+// 42 zavihkov v 5 sekcijah — poslovna IA po konsolidaciji R544 (R583: komentar
+// usklajen z dejanskim stanjem; prej je pisalo „11 sekcij“, kar ni bilo res)
 export const SECTIONS: SectionDef[] = [
   {
     id: 'danes',

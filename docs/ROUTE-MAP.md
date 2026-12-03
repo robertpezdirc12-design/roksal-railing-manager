@@ -15,9 +15,16 @@
 | `/m/[token]` | ƒ dinamična | Javna meritev (share link) |
 | `/p/[id]` | ƒ dinamična | Javni projekt |
 | `/_not-found` | ○ statična | 404 |
-| **Middleware (Proxy)** | ƒ | Globalni middleware (avtentikacija) |
 
-## API rute (130+)
+> **R583:** vrstica „Globalni middleware (Proxy)“ je bila napačna — v
+> repozitoriju datoteke `src/middleware.ts` NI. Avtentikacija in avtorizacija
+> tečeta v vsaki ruti posebej (`requirePermission`, 175 rut), CSRF pa preverja
+> `src/lib/csrf.ts`. Če kdaj nastane globalni middleware, ta vrstica dobi vsebino.
+
+## API rute (200)
+
+> R583: šteto kot `find src/app/api -name route.ts | wc -l` = 200. Prejšnja
+> oznaka „130+“ je zaostala za razvojem.
 
 ### Avtentikacija & uporabniki
 - `GET/POST /api/auth` — seja

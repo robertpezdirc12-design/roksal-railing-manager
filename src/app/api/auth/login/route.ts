@@ -9,6 +9,7 @@ import {
 import { writeAudit } from '@/lib/audit'
 import { parseBody } from '@/lib/validate'
 import { jeJavnoSeedGeslo, javnaGeslaDovoljena } from '@/lib/seed-passwords'
+import { isSameOriginMutation } from '@/lib/csrf'
 
 // /api/auth/login — prijava (route-map izvirnika)
 // R496: zavora brute-force na IP (zdaj porazdeljena — baza, R536).
@@ -31,6 +32,11 @@ const LoginSchema = z.object({
 })
 
 export async function POST (req: NextRequest) {
+  // R583: prepreči »login CSRF« (napadalec prijavi žrtev v SVOJ račun) —
+  // prijava mora priti z lastnega izvora.
+  if (!isSameOriginMutation(req)) {
+    return jsonError(403, 'Zahteva iz tujega izvora.')
+  }
   // plast 1: tempomat po IP (429 pred vsako rabo baze za geslo)
   if (await authRateLimited(req)) {
     return jsonError(429, 'Preveč poskusov prijave.', 'Počakaj eno minuto in poskusi znova.')

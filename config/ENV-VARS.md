@@ -1,5 +1,11 @@
 # Okoljske spremenljivke (Vercel projekt `roksal-railing-manager`)
 
+> **R583 (analiza 2026-12-03):** spodnje vrstice `SESSION_SECRET`,
+> `API_KEY_PEPPER`, `ROKSAL_SETUP_TOKEN`, `ROKSAL_SETUP_EMAIL` in
+> `BLOB_READ_WRITE_TOKEN` so bile v dokumentu, v kodi pa **nimajo nobene
+> reference**. Označene so z ⚠ in razlogom; dokument ne sme obljubljati zaščite,
+> ki je ni. Če jih želite uvesti, jih najprej uvedite v kodi.
+
 > Vrednosti so šifrirane in v tem dokumentu NAMENOMO niso zapisane.
 > Dejanske vrednosti so dostopne v Vercel dashboardu: Project → Settings → Environment Variables.
 
@@ -15,11 +21,11 @@
 | `POSTGRES_DATABASE` / `PGDATABASE` | ime baze | production, preview |
 | `NEON_PROJECT_ID` | Neon projekt | production, preview |
 | `NEON_AUTH_BASE_URL` / `VITE_NEON_AUTH_URL` | Neon Auth | production, preview |
-| `BLOB_READ_WRITE_TOKEN` | Vercel Blob shramba (datoteke, viz renderji) | production, preview |
-| `SESSION_SECRET` | Podpis sej (auth) | production, preview |
-| `API_KEY_PEPPER` | Pepper za API ključe | production, preview |
-| `ROKSAL_SETUP_TOKEN` | Setup žeton (prva namestitev) | production |
-| `ROKSAL_SETUP_EMAIL` | Setup e-pošta | production |
+| `BLOB_READ_WRITE_TOKEN` | ⚠ **NI V UPORABI (R583)** — fotografije in renderji živijo v bazi/IndexedDB, ne v Vercel Blobu. | — |
+| `SESSION_SECRET` | ⚠ **NI V UPORABI (R583).** Seje niso podpisane: žeton je naključen (256 bitov) in se v bazi hrani kot SHA-256 — podpisovanje ni potrebno. Vrstica ostaja le kot opozorilo, da je ne nastavljajte misleč, da kaj ščiti. | — |
+| `API_KEY_PEPPER` | ⚠ **NI V UPORABI (R583)** — sistem nima API ključev. | — |
+| `ROKSAL_SETUP_TOKEN` | ⚠ **NI V UPORABI (R583).** `/api/setup` nima žetona; ščiti ga enkratnost (atomarni prevzem prek `Setting` PK) + 20/min tempomat. Če želite dodatno vrato, jo je treba najprej implementirati. | — |
+| `ROKSAL_SETUP_EMAIL` | ⚠ **NI V UPORABI (R583)** — e-pošto prvega ADMIN-a vnese uporabnik v `/setup`. | — |
 | `CRON_SECRET` | Skupna skrivnost Vercel crona — brez nje GET `/api/jobs/run` vrne 401 (cron je onemogočen). Nastavi naključni long secret. | production, preview |
 | `DEMO_ACCESS` | `on` vklopi demo račune in gumbe na prijavnem ekranu (`/api/auth/demo`). V razvoju zadosta ta ena spremenljivka; v produkciji od R551 demo prijava ostane ZAPRTA, dokler ni potrjena še druga vrata (`DEMO_PROD_KEY`). Demo gesla so javno znana — `src/instrumentation.ts` (R543/R551) ob zagonu strežnika z `DEMO_ACCESS=on` + `NODE_ENV=production` izpiše GLASNO tri-stanjsko opozorilo v dnevnik (zavrnjena / NAMERNO odprta). | preview (razvoj) |
 | `DEMO_PROD_KEY` | Druga vrata za demo prijavo v PRODUKCIJI (R551): vrednost mora biti točno `ZNAM-DA-ODPIRAM-DEMO-V-PRODUKCIJI` — namerna potrditev, ne skrivnost (preprečuje PONESREČNO odprtje demo prijave z javno znanimi gesli; vzorec "type this exact phrase"). V razvoju ni potrebna. Brez ujemajoče vrednosti se `/api/auth/demo` v produkciji odzove, kot da je izklopljena (GET `enabled:false`, POST 404) — notranje stanje se ne razkriva. | production (samo ob namerne odprtvi demo) |

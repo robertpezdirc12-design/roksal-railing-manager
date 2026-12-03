@@ -12,6 +12,7 @@
 //   // auth.user, auth.perms
 
 import { createHash, randomBytes, randomUUID, scrypt as scryptCallback, timingSafeEqual } from 'crypto'
+import { isSameOriginMutation } from '@/lib/csrf'
 import { promisify } from 'util'
 import type { ScryptOptions } from 'crypto'
 import type { Prisma } from '@prisma/client'
@@ -224,6 +225,13 @@ export type AuthResult = { user: SessionUser; perms: string[] } | NextResponse
 
 /** Vrata 1/1: zahtevana pravica (fail-closed). */
 export async function requirePermission (req: NextRequest, perm: Permission): Promise<AuthResult> {
+  // R583: mutacije morajo priti z lastnega izvora (CSRF). Preverjanje je tu in
+  // ne v middleware.ts — v tem projektu middleware datoteke NI, ta klic pa
+  // pokrije vse avtentificirane poti na enem mestu. Bralne zahteve (GET/HEAD)
+  // pomočnik vedno spusti skozi.
+  if (!isSameOriginMutation(req)) {
+    return jsonError(403, 'Zahteva iz tujega izvora.', 'Mutacije so dovoljene samo z lastne domene.')
+  }
   const user = await getSessionUser(req)
   if (!user) return jsonError(401, 'Ni prijave.', 'Zahtevan je veljaven Authorization: Bearer žeton ali seja prek piškotka.')
   if (!user.perms.includes(perm)) {

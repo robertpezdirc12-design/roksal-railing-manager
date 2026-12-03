@@ -10,7 +10,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTheme } from 'next-themes'
-import { Bell, Cloud, CloudOff, LogOut, Moon, MoreHorizontal, RefreshCw, Search, Sun, Ruler, X } from '@/components/roksal/custom-icons'
+import { Bell, Check, Cloud, CloudOff, LogOut, Moon, MoreHorizontal, RefreshCw, Search, Sun, Ruler, X } from '@/components/roksal/custom-icons'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
@@ -68,6 +68,16 @@ export function AppShell () {
 
   // ── R448 (§11): mobilni Sheet „Več" — seznam vseh razpoložljivih sekcij ──
   const [moreOpen, setMoreOpen] = useState(false)
+
+  // ── R583: izbirnik zavihkov za velike sekcije (»Projekti« jih ima 16) ──
+  // Hooki so NAMENO tu, pred `if (!user) return null` — pogojni klic hooka bi
+  // porušil vrstni red med renderji (pravilo react-hooks/rules-of-hooks).
+  const [tabsOpen, setTabsOpen] = useState(false)
+  const activeTabRef = useRef<HTMLButtonElement | null>(null)
+  useEffect(() => {
+    // aktivni zavihek se pripelje v vidno polje vodoravnega traku
+    activeTabRef.current?.scrollIntoView({ inline: 'center', block: 'nearest' })
+  }, [tab, section])
 
   useEffect(() => {
     function onKey (e: KeyboardEvent) {
@@ -180,10 +190,17 @@ export function AppShell () {
 
   const currentSection = SECTIONS.find((s) => s.id === section) ?? SECTIONS[0]
   const currentTab = currentSection.tabs.find((t) => t.id === tab)
+  // R583: pri več kot 8 zavihkih je ob traku še izbirnik (Sheet) z vsemi —
+  // na telefonu se 16 zavihkov »Projektov« sicer skrije brez sledu.
+  const visibleTabs = currentSection.tabs.filter((t) => tabVisible(user.perms, t))
   const initials = user.name.split(' ').map((p) => p[0]).slice(0, 2).join('').toUpperCase()
 
   // R448 (§11): razpoložljivost sekcij po pravicah — mobilna vrstica pokaže
   // prvih 4 + gumb Več (Sheet z vsemi); če jih je ≤ 5, pokažemo vse brez Več.
+  // R583: SECTIONS ima 5 sekcij, zato je `needsMore` danes vedno false in je
+  // vrstica polna (5 od 5). Pogoj ostaja za primer, ko sekcij nastane več kot 5
+  // (mreža ima 5 stolpcev) — ni mrtev zaradi napake, ampak zato, ker je IA
+  // konsolidirana; prejšnji komentar v nav-registry je trdil 11 sekcij.
   const availableSections = SECTIONS.filter((sec) => sec.tabs.some((t) => tabVisible(user.perms, t)))
   const barSections = availableSections.length > 5 ? availableSections.slice(0, 4) : availableSections
   const needsMore = availableSections.length > 5
@@ -384,24 +401,38 @@ export function AppShell () {
 
         {/* vsebina */}
         <main className="min-w-0 flex-1" aria-live="polite" data-tour="module">
-          {/* tabletke zavihkov znotraj sekcije */}
-          {currentSection.tabs.filter((t) => tabVisible(user.perms, t)).length > 1 ? (
-            <div className="mb-4 flex gap-1.5 overflow-x-auto pb-1" role="tablist" aria-label={`Zavihki — ${currentSection.label}`}>
-              {currentSection.tabs.filter((t) => tabVisible(user.perms, t)).map((t) => (
-                <button
-                  key={t.id} type="button" role="tab"
-                  aria-selected={tab === t.id}
-                  onClick={() => { setTab(t.id); pushTabState(t.id) }}
-                  className={cn(
-                    'shrink-0 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition',
-                    tab === t.id
-                      ? 'border-transparent bg-primary text-primary-foreground'
-                      : 'border-border bg-card text-foreground/70 hover:bg-secondary'
-                  )}
+          {/* tabletke zavihkov znotraj sekcije (R583: samodejni priklic aktivnega
+              + izbirnik pri več kot 8 zavihkih — mobilni »Projekti« jih ima 16) */}
+          {visibleTabs.length > 1 ? (
+            <div className="mb-4 flex items-center gap-1.5">
+              <div className="flex min-w-0 flex-1 gap-1.5 overflow-x-auto pb-1" role="tablist" aria-label={`Zavihki — ${currentSection.label}`}>
+                {visibleTabs.map((t) => (
+                  <button
+                    key={t.id} type="button" role="tab"
+                    ref={tab === t.id ? activeTabRef : undefined}
+                    aria-selected={tab === t.id}
+                    onClick={() => { setTab(t.id); pushTabState(t.id) }}
+                    className={cn(
+                      'shrink-0 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition',
+                      tab === t.id
+                        ? 'border-transparent bg-primary text-primary-foreground'
+                        : 'border-border bg-card text-foreground/70 hover:bg-secondary'
+                    )}
+                  >
+                    {t.label}
+                  </button>
+                ))}
+              </div>
+              {visibleTabs.length > 8 ? (
+                <Button
+                  type="button" variant="outline" size="sm" onClick={() => setTabsOpen(true)}
+                  className="mb-1 shrink-0 gap-1 rounded-full px-2.5 text-xs"
+                  aria-haspopup="dialog" aria-expanded={tabsOpen}
+                  aria-label={`Vsi zavihki (${visibleTabs.length})`}
                 >
-                  {t.label}
-                </button>
-              ))}
+                  Vsi ({visibleTabs.length})
+                </Button>
+              ) : null}
             </div>
           ) : null}
 
@@ -482,6 +513,40 @@ export function AppShell () {
                   >
                     <Icon className="size-5" aria-hidden />
                     {sec.label}
+                  </button>
+                </li>
+              )
+            })}
+          </ul>
+        </SheetContent>
+      </Sheet>
+
+      {/* R583: izbirnik zavihkov za velike sekcije (na telefonu trak ne zadošča) */}
+      <Sheet open={tabsOpen} onOpenChange={setTabsOpen}>
+        <SheetContent side="bottom" className="mx-auto max-w-lg rounded-t-2xl pb-[calc(env(safe-area-inset-bottom)+0.75rem)]">
+          <SheetHeader className="pb-0">
+            <SheetTitle className="text-base">{currentSection.label} — vsi zavihki</SheetTitle>
+            <SheetDescription className="sr-only">Izberi zavihek, na katerega želiš preklopiti.</SheetDescription>
+          </SheetHeader>
+          <ul className="grid grid-cols-2 gap-2 px-4 pb-2 pt-3 sm:grid-cols-3" aria-label="Seznam zavihkov">
+            {visibleTabs.map((t) => {
+              const active = tab === t.id
+              return (
+                <li key={t.id}>
+                  <button
+                    type="button"
+                    onClick={() => { setTabsOpen(false); setTab(t.id); pushTabState(t.id) }}
+                    className={cn(
+                      'flex min-h-[52px] w-full items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left text-xs font-semibold transition',
+                      active
+                        ? 'border-roksal-amber bg-roksal-amber/10 text-roksal-amber-text'
+                        : 'border-border bg-background text-muted-foreground hover:border-roksal-amber/50 hover:text-foreground'
+                    )}
+                    aria-current={active ? 'page' : undefined}
+                    title={t.desc}
+                  >
+                    <span className="min-w-0 truncate">{t.label}</span>
+                    {active ? <Check className="size-4 shrink-0" aria-hidden /> : null}
                   </button>
                 </li>
               )
