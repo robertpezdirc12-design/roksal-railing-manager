@@ -90,3 +90,28 @@ Podrobna navodila so v README → *Prvi admin in pozabljeno geslo*. Na kratko:
   začasno nastavite `ADMIN_RECOVERY_TOKEN` in uporabite stran `/obnovitev`
   (obrazec) ali `POST /api/auth/recovery`;
 - `ALLOW_PUBLIC_SEED_PASSWORDS` na produkciji **ne** uporabljajte.
+
+## Objavljanje na Vercel — kaj velja od R584
+
+Izkušnja 3. 12. 2026 (R584): koda je bila v `main`, produkcija pa je še vedno
+tekla različico R582. Vzroka sta dva in oba je treba poznati, preden kdo reče
+»popravki niso na strežniku«:
+
+1. **Projekt ne objavlja samodejno iz Gita.** Ob pushu v `main` se ne zgodi nič;
+   objava mora biti sprožena ročno (Vercel → *Deployments* → *Create Deployment*
+   ali prek API-ja `POST /v13/deployments`). Če želite samodejno objavljanje:
+   *Project → Settings → Git* — povezava z repozitorijem mora biti aktivna
+   (`gitProviderOptions.createDeployments` = `enabled`, ne `disabled`).
+2. **Paket Hobby omejuje število objav na dan** — po preseženih 100 objavah API
+   vrne `402 Payment Required` s kodo `api-deployments-free-per-day` in objava
+   ni mogoča do naslednjega dneva. **Promocija obstoječe objave v produkcijo ne
+   ustvari nove objave** in zato NI predmet te omejitve: *Deployments* → izbrana
+   objava → ⋯ → *Promote to Production*.
+
+Preverjanje, katera različica dejansko teče: `GET /api/version` (javno, brez
+skrivnosti). Če se vrstica ne ujema z zadnjim commitom v `main`, objava ni bila
+izvedena — to ni napaka aplikacije.
+
+> **Za obnovitev gesla admina** (`/obnovitev`, R584) mora biti objavljena
+> različica, ki to pot vsebuje; na starejši objavi stran vrne 404. Takrat ostane
+> pot prek Neona (`--sql`, glej README → *Prvi admin in pozabljeno geslo*).
