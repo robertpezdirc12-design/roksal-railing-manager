@@ -4,6 +4,7 @@ import { authRateLimited } from '@/lib/rate-limit'
 import { createSession, hashPassword, jsonError, setSessionCookie, toSessionUser } from '@/lib/auth'
 import { writeAudit } from '@/lib/audit'
 import { isSameOriginMutation } from '@/lib/csrf'
+import { SETUP_ENV, SETUP_HEADER, setupZetonUstreza, setupZetonZahtevan } from '@/lib/setup-gate'
 
 // /api/setup — začetna namestitev (route-map izvirnika: /setup)
 // GET  (javno): { needed } — ali aplikacija še nima nobenega uporabnika
@@ -32,7 +33,14 @@ export const SETUP_CLAIM_KEY = 'system.setup.completedAt'
 export async function GET () {
   const count = await db.user.count()
   const claim = await db.setting.findUnique({ where: { key: SETUP_CLAIM_KEY } }).catch(() => null)
-  return NextResponse.json({ data: { needed: count === 0 && claim === null, users: count } })
+  return NextResponse.json({
+    data: {
+      needed: count === 0 && claim === null,
+      users: count,
+      // R585: obrazec na prijavnem zaslonu tako ve, ali mora pokazati polje za žeton.
+      tokenRequired: setupZetonZahtevan(),
+    },
+  })
 }
 
 export async function POST (req: NextRequest) {
@@ -46,6 +54,25 @@ export async function POST (req: NextRequest) {
     return jsonError(429, 'Preveč poskusov.', 'Počakaj eno minuto in poskusi znova.')
   }
 
+  const body = await req.json().catch(() => null) as { name?: string; email?: string; password?: string; token?: string } | null
+
+  // R585: žeton iz okolja (`ROKSAL_SETUP_TOKEN`) je bil doslej SAMO v
+  // dokumentaciji — koda ga ni preverjala, zato je ob prazni bazi prvi
+  // obiskovalec postal admin. Zdaj: če je žeton nastavljen (produkcija),
+  // mora priti enak v glavi `x-setup-token` ali v telesu `token`.
+  if (!setupZetonUstreza(process.env, [
+    req.headers.get(SETUP_HEADER),
+    req.headers.get('authorization')?.replace(/^Bearer\s+/i, ''),
+    body?.token,
+  ])) {
+    return jsonError(
+      401,
+      'Neveljaven žeton za namestitev.',
+      `V tem okolju je prva namestitev zaščitena s skrivnostjo ${SETUP_ENV}. ` +
+        `Pošljite jo v glavi ${SETUP_HEADER} (ali v telesu kot "token").`
+    )
+  }
+
   // hitra pot (informativna — avtoriteta je transakcija spodaj): končana
   // namestitev takoj zavrne, brez razčlenjevanja telesa (kot doslej)
   const zeUporabnikov = await db.user.count()
@@ -53,7 +80,6 @@ export async function POST (req: NextRequest) {
     return jsonError(403, 'Namestitev je že zaključena.', 'Obstojeci uporabniki se prijavijo običajno.')
   }
 
-  const body = await req.json().catch(() => null) as { name?: string; email?: string; password?: string } | null
   const name = typeof body?.name === 'string' ? body.name.trim() : ''
   const email = typeof body?.email === 'string' ? body.email.trim().toLowerCase() : ''
   const password = typeof body?.password === 'string' ? body.password : ''

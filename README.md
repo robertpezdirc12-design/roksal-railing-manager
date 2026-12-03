@@ -140,6 +140,11 @@ del nje; preverite lahko tudi `GET /api/setup` → `needed`). Zaslon sam ponudi
 *začetno namestitev*; prvi vpisani račun postane `ADMIN`. Vrata se trajno
 zaprejo z vrstico `system.setup.completedAt`.
 
+> **R585:** kadar je v okolju nastavljen `ROKSAL_SETUP_TOKEN` (na Vercelu je),
+> mora obrazec prinesti isto skrivnost — polje se pokaže samodejno. Brez nje je
+> odgovor **401**, tudi ko je baza prazna. Prej je koda žeton ignorirala, zato
+> je ob prazni bazi admin postal prvi obiskovalec (`src/lib/setup-gate.ts`).
+
 **B) V bazi so demo uporabniki, geslo pa ni znano.** Tri možnosti:
 
 1. **Skript (priporočeno).** Na svojem računalniku (Node ≥ 20) z
@@ -245,10 +250,10 @@ bash tests/ci-local.sh   # + migracije, seed, živa aplikacija, testi
 bash ops/secret-audit.sh # skrivnosti v kopiji in zgodovini
 ```
 
-133 testov v 17 datotekah. Pokrivajo čiste lib-e (`measure-engine`,
+138 testov v 18 datotekah. Pokrivajo čiste lib-e (`measure-engine`,
 `sync-batch`, `csrf`, `nav-registry`, `demo-access`, `seed-passwords`,
-`password-hash`, `admin-recovery`, `client-ip`, `laser-meter`, `webxr-ar`,
-`katalog-roksal`)
+`password-hash`, `admin-recovery`, `client-ip`, `setup-gate`, `laser-meter`,
+`webxr-ar`, `katalog-roksal`)
 in **arhitekturne pogodbe**:
 
 - `api-auth-guard` — vsaka od 201 API rut mora imeti vrata (seja/pravica/cron/
@@ -260,6 +265,8 @@ in **arhitekturne pogodbe**:
   R584 navajal šest strani, ki ne obstajajo);
 - `nav-deep-links` — vsak globinski skok (`section` + `tab`, `targetTab`,
   `tabId`) mora obstajati v `nav-registry`;
+- `setup-gate` — prva namestitev zahteva `ROKSAL_SETUP_TOKEN`, kadar je ta v
+  okolju (brez njega velja razvojno vedenje);
 - `sync-contract` — meje paketa in vrste operacij se morajo ujemati med
   odjemalcem, Service Workerjem in strežnikom (prej so se tiho razhajale).
 
