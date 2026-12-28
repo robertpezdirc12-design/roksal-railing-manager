@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 // R583 (analiza 2026-12-03, P1-4): v repozitoriju NI `src/middleware.ts`, zato
 // je vsaka API ruta odgovorna sama za svoja vrata. 200 datotek pomeni 200
@@ -12,7 +13,7 @@ import { join, relative } from 'node:path'
 // Če test pade, ko dodaš ruto: dodaj vrata (requirePermission) ali vpiši ruto v
 // PUBLIC_ROUTES z razlogom. Oboje je zavestna odločitev — to je namen.
 
-const ROOT = new URL('../../', import.meta.url).pathname
+const ROOT = fileURLToPath(new URL('../../', import.meta.url))
 
 /** Javne poti (brez seje) — vsaka z RAZLOGOM, zakaj je varna. */
 const PUBLIC_ROUTES: Record<string, string> = {

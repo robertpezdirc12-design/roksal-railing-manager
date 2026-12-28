@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 // R584: `docs/ROUTE-MAP.md` je edini dokument, po katerem se ravnajo Novi
 // sodelavci IN lastnik v težavi (»odprite /login«). Med R584 se je izkazalo, da
@@ -8,7 +9,7 @@ import { join, relative } from 'node:path'
 // bi po tistih navodilih pristal na 404. Ta test dokument pripne na resnično
 // drevo `src/app`, da se to ne ponovi.
 
-const ROOT = new URL('../../', import.meta.url).pathname
+const ROOT = fileURLToPath(new URL('../../', import.meta.url))
 const VIR = readFileSync(join(ROOT, 'docs/ROUTE-MAP.md'), 'utf8')
 
 function routeFiles (dir: string): string[] {
@@ -47,7 +48,7 @@ describe('ROUTE-MAP — dokument se ujema z drevesom aplikacije', () => {
         const p = join(dir, name)
         if (statSync(p).isDirectory()) { if (name !== 'api') sprehodi(p) }
         else if (name === 'page.tsx') {
-          const rel = relative(join(ROOT, 'src/app'), p).replace(/\/page\.tsx$/, '').replace(/\\/g, '/')
+          const rel = relative(join(ROOT, 'src/app'), p).replace(/\\/g, '/').replace(/\/page\.tsx$/, '')
           vDrevesu.push(rel === 'page.tsx' ? '/' : `/${rel}`)
         }
       }

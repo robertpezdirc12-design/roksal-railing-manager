@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 
 // R583 (analiza 2026-12-03, P1-8): Vercel cron teče enkrat dnevno, retryji
 // obvestil/webhookov pa imajo smisel pri 15 minutah. Da to ne ostane tiho,
@@ -10,7 +11,7 @@ import { readFileSync } from 'node:fs'
 // ustvari PrismaClient, ta pa v okolju brez `prisma generate` vrže napako.
 // Statična pogodba je tu dovolj — varuje seznam, ne izvajanje.
 
-const ROOT = new URL('../../', import.meta.url).pathname
+const ROOT = fileURLToPath(new URL('../../', import.meta.url))
 const jobsSrc = readFileSync(ROOT + 'src/lib/jobs.ts', 'utf8')
 const route = readFileSync(ROOT + 'src/app/api/jobs/run/route.ts', 'utf8')
 const vercel = JSON.parse(readFileSync(ROOT + 'vercel.json', 'utf8')) as {

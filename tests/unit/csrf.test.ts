@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { isSameOriginMutation } from '../../src/lib/csrf'
 
 // R583: seja živi v piškotku SameSite=Lax, kar pokrije cross-site POST, NE
@@ -74,7 +75,7 @@ describe('isSameOriginMutation — mutacije', () => {
 // R583: pokritost je STRUKTURNA — preverjanje je v getSessionUser, zato ga
 // dobi vsaka avtentificirana pot (tudi tiste, ki ne kličejo requirePermission).
 describe('csrf — centralna pokritost v auth.ts', () => {
-  const auth = readFileSync(new URL('../../src/lib/auth.ts', import.meta.url).pathname, 'utf8')
+  const auth = readFileSync(fileURLToPath(new URL('../../src/lib/auth.ts', import.meta.url)), 'utf8')
 
   it('getSessionUser preveri izvor (mutacije iz tujega izvora → brez seje)', () => {
     const telo = /export async function getSessionUser[\s\S]*?\n}/.exec(auth)?.[0] ?? ''

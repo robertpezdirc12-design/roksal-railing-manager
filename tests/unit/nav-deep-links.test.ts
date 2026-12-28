@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { SECTIONS, sectionForTab } from '../../src/lib/nav-registry'
 
 // R585: globinski skoki (iskanje, opomniki, poročila …) ciljajo par
@@ -9,7 +10,7 @@ import { SECTIONS, sectionForTab } from '../../src/lib/nav-registry'
 // tab: 'servis' }` se prevede brez napake, uporabnik pa pristane na zavihku, ki
 // ga v tej sekciji ni (prazna stran). Ta test pare pripne na SECTIONS.
 
-const ROOT = new URL('../../', import.meta.url).pathname
+const ROOT = fileURLToPath(new URL('../../', import.meta.url))
 const VELJAVNI = new Map(SECTIONS.map((s) => [s.id as string, new Set(s.tabs.map((t) => t.id))]))
 
 function datoteke (dir: string, out: string[] = []): string[] {

@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 
 // R583 (analiza 2026-12-03): trije dogovori med odjemalcem in strežnikom so
 // bili tiho neusklajeni — meja paketa (odjemalec je poslal vse, strežnik
@@ -8,7 +9,7 @@ import { readFileSync } from 'node:fs'
 // Ti testi berejo OBE strani (TS in ločeno skripto SW) in zahtevajo, da se
 // konstante ujemajo — brez baze in brez brskalnika.
 
-const ROOT = new URL('../../', import.meta.url).pathname
+const ROOT = fileURLToPath(new URL('../../', import.meta.url))
 const read = (p: string): string => readFileSync(ROOT + p, 'utf8')
 
 /** Prebere `const IME = <število>` ali `const IME = <a> * <b>` iz datoteke. */
@@ -52,7 +53,7 @@ describe('meje paketa — odjemalec, Service Worker in strežnik', () => {
 
 describe('vrste operacij — tip, SW in strežnik', () => {
   function vrsteIzTipa (src: string): string[] {
-    const blok = /export type OfflineOpKind\s*=([\s\S]*?)\n\n/.exec(src)
+    const blok = /export type OfflineOpKind\s*=([\s\S]*?)\r?\n\r?\n/.exec(src)
     if (!blok) return []
     return [...blok[1].matchAll(/'([a-z-]+)'/g)].map((m) => m[1])
   }
