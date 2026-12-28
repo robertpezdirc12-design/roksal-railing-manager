@@ -8,7 +8,7 @@
 // Relativni uvoz (vzorec csp.ts/R543): instrumentation teče izven app
 // kompilacije — alias @/ tu ni zagotovljen, relativna pot pa vedno dela.
 import { DEMO_PROD_KEY_FRAZA, demoVrata } from './lib/demo-access'
-import { RECOVERY_ENV, RECOVERY_MIN_DOLZINA } from './lib/admin-recovery'
+import { RECOVERY_ENV, RECOVERY_MIN_DOLZINA } from './lib/admin-recovery-constants'
 
 export async function register (): Promise<void> {
   // R543 (analiza R543-a): DEMO_ACCESS=on v PRODUKCIJI pomeni, da je demo
