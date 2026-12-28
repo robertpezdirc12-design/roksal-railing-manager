@@ -71,7 +71,18 @@ export default function ProjektiModule () {
 
       <ErrorBox error={list.error} />
       {list.loading ? <LoadingRows /> : !list.error && rows.length === 0 ? (
-        <EmptyState title="Ni projektov" desc="Poskusite spremeniti filter ali iskalni niz." icon={FolderKanban} />
+        <>
+          <EmptyState
+            title="Ni projektov"
+            desc={q || status !== 'all' ? 'Poskusite spremeniti filter ali iskalni niz.' : 'Ustvarite prvi projekt, da začnete delo.'}
+            icon={FolderKanban}
+          />
+          {canWrite && !q && status === 'all' && (
+            <div className="flex justify-center mt-4">
+              <Button size="sm" onClick={() => setCreateOpen(true)}><Plus className="size-4" aria-hidden /> Nov projekt</Button>
+            </div>
+          )}
+        </>
       ) : (
         <AnimatedList className="grid gap-3 md:grid-cols-2" data-tour="projekti-list">
           {rows.map((p) => (
