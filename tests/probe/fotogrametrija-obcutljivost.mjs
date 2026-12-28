@@ -25,7 +25,7 @@ for (const k of kornji) {
 console.log('parov (analitičnih korespondenc):', pare.length, 'kornjev v A:', kornji.length)
 const nakljucje = C.ustvariNakljucje(20261013)
 const gaus = (sigma) => {
-  let u1 = nakljucje(); let u2 = nakljucje()
+  let u1 = nakljucje(); const u2 = nakljucje()
   if (u1 < 1e-12) u1 = 1e-12
   return sigma * Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2)
 }

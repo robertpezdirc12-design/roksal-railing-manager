@@ -305,7 +305,7 @@ async function renderInvoicePdf (id: string): Promise<{ bytes: Uint8Array<ArrayB
   }
 
   const remaining = Math.max(0, invoice.total.toNumber() - invoice.paid.toNumber())
-  let y = drawTotals(doc, payY, [
+  const y = drawTotals(doc, payY, [
     { label: 'Osnova:', value: fmtEUR(invoice.subtotal.toNumber()) },
     { label: `${VAT_LABEL}:`, value: fmtEUR(invoice.vat.toNumber()) },
     { label: 'SKUPAJ Z DDV:', value: fmtEUR(invoice.total.toNumber()), bold: true },
@@ -433,7 +433,7 @@ async function renderPhotoVizPdf (id: string): Promise<{ bytes: Uint8Array<Array
   if (potem) {
     const size = jpegSize(potem)
     if (size) {
-      let imgH = Math.min(300, (imgW * size.height) / size.width)
+      const imgH = Math.min(300, (imgW * size.height) / size.width)
       if (y + imgH > 760) { // prelom — POTEM na novo stran
         doc.addPage()
         doc.text(M, 60, 'POTEM — nova ROKSAL ograja (vizualizacija)', { size: 10, bold: true, color: NAVY })
