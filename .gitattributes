@@ -1,0 +1,30 @@
+# Enforce LF line endings across all platforms (Windows checkout must not
+# convert LF to CRLF — breaks shebangs in .mjs scripts and vitest imports).
+* text=auto eol=lf
+
+# Binaries — never touched by git's line-ending conversion.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.webp binary
+*.pdf binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.eot binary
+*.zip binary
+*.gz binary
+*.br binary
+
+# Shell scripts — always LF.
+*.sh text eol=lf
+*.bash text eol=lf
+
+# Node scripts — always LF (shebangs break on CRLF).
+*.mjs text eol=lf
+*.cjs text eol=lf
+*.js text eol=lf
+*.ts text eol=lf
+*.tsx text eol=lf
