@@ -156,6 +156,16 @@
   body {
     @apply bg-background text-foreground;
   }
+  /* R584: vidni fokusni obroč za vse interaktivne elemente (WCAG 2.4.7).
+     Uporabljen na vseh :focus-visible, da je navigacija s tipkovnico jasna
+     tudi v temni temi. */
+  :focus-visible {
+    @apply outline-none ring-2 ring-ring ring-offset-2 ring-offset-background;
+  }
+  /* R584: gladka animacija pojava strani (prefers-reduced-motion spoštovan). */
+  @media (prefers-reduced-motion: no-preference) {
+    html { scroll-behavior: smooth; }
+  }
 }
 
 /* R581: tanek drsnik znotraj temne stranske vrstice — privzeti Chromiumov

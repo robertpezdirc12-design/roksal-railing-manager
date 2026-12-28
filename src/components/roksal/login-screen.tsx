@@ -117,8 +117,8 @@ export function LoginScreen () {
   }
 
   return (
-    <div className="flex min-h-screen flex-col bg-gradient-to-b from-background via-background to-roksal-navy-soft/10">
-      <main className="flex flex-1 items-center justify-center p-4 sm:p-6">
+    <div className="flex min-h-screen flex-col bg-gradient-to-br from-background via-background to-roksal-navy-soft/10">
+      <main id="main-content" className="flex flex-1 items-center justify-center p-4 sm:p-6" role="main" aria-live="polite">
         <div className="w-full max-w-md">
           <div className="mb-6 flex flex-col items-center gap-3 text-center">
             <RoksalMark className="size-14 text-roksal-ink" />
