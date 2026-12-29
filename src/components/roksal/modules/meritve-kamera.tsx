@@ -278,26 +278,6 @@ export function KameraMeritevDialog ({ open, onClose, onSaved, initialProjectId,
     })
   }
 
-  useEffect(() => {
-    if (!open) return
-    setPendingDraft(null)
-    setSejeNedokoncanih(0)
-    const uid = useAppStore.getState().user?.id
-    if (!uid) return
-    void loadSeje(uid).then((seje) => {
-      // R508: na napravi je lahko VEČ nedokončanih meritev (po projekt/nalog).
-      // Prikaze se NAJNOVEJŠA, številka v pasici pa pove, da jih je več — Monter
-      // ve, da nadalednje mere ne izginejo.
-      const uporabne = seje.filter((s) => Array.isArray(s.snapshot.views) && s.snapshot.views.length > 0)
-      for (const prazna of seje.filter((s) => !uporabne.includes(s))) void clearDraft(uid, prazna.key)
-      if (uporabne.length === 0) return
-      const najnovejsa = splosciSejo(uid, uporabne[0])
-      setSejeNedokoncanih(uporabne.length)
-      if (autoResumeDraft) { resumeDraft(najnovejsa); return }
-      setPendingDraft(najnovejsa)
-    }).catch(() => {})
-  }, [open, autoResumeDraft, resumeDraft])
-
   /** R486: obnovi stanje iz osnutka (točke, kalibracija, pogledi, faza, kakovost). */
   const resumeDraft = useCallback((d: MeasureDraft): void => {
     const modes = MEASURE_MODES as string[]
@@ -338,7 +318,28 @@ export function KameraMeritevDialog ({ open, onClose, onSaved, initialProjectId,
     setServerLayout(null)
     setPendingDraft(null)
     toast({ title: 'Nedokončana meritev obnovljena.', description: 'Točke, kalibracija in pogledi so nazaj — nadaljuj, kjer si končal.' })
-  }
+  }, [mode, toast])
+
+  useEffect(() => {
+    if (!open) return
+    setPendingDraft(null)
+    setSejeNedokoncanih(0)
+    const uid = useAppStore.getState().user?.id
+    if (!uid) return
+    void loadSeje(uid).then((seje) => {
+      // R508: na napravi je lahko VEČ nedokončanih meritev (po projekt/nalog).
+      // Prikaze se NAJNOVEJŠA, številka v pasici pa pove, da jih je več — Monter
+      // ve, da nadalednje mere ne izginejo.
+      const uporabne = seje.filter((s) => Array.isArray(s.snapshot.views) && s.snapshot.views.length > 0)
+      for (const prazna of seje.filter((s) => !uporabne.includes(s))) void clearDraft(uid, prazna.key)
+      if (uporabne.length === 0) return
+      const najnovejsa = splosciSejo(uid, uporabne[0])
+      setSejeNedokoncanih(uporabne.length)
+      if (autoResumeDraft) { resumeDraft(najnovejsa); return }
+      setPendingDraft(najnovejsa)
+    }).catch(() => {})
+  }, [open, autoResumeDraft, resumeDraft])
+
 
   /** R486: trenutno stanje dialoga → osnutek (IndexedDB, 1 na uporabnika). */
   function draftSnapshot (): MeasureDraftSnapshot {
