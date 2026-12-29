@@ -4,7 +4,7 @@
 // (razbitje srednjih modulov po vzorcu R546; BREZ spremembe obnašanja).
 // Podkoren gradnikov: sestavlja GeoPanel, ElementQaPanel in ReplayPanel.
 
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   Boxes, Camera, CheckCircle2, Circle, FlagTriangleRight, Loader2, MapPin,
   Pause, Play, Plus, RadioTower, RefreshCw, Ruler, Satellite, Trash2,
@@ -89,18 +89,18 @@ export function SessionDetailBody ({ detail, mayWrite, onReload, onDelete }: {
     }
     el.addEventListener('cancel', onCancel)
     return () => el.removeEventListener('cancel', onCancel)
-  }, [pendingZone])
+  }, [pendingZone, addPhoto])
 
   const coverableKinds = new Set(['START', 'SEGMENT', 'VOGAL', 'VRATA', 'TEREN', 'PODLAGA', 'KONEC'])
 
-  async function act (fn: () => Promise<void>) {
+  const act = useCallback(async (fn: () => Promise<void>) => {
     setBusy(true)
     try { await fn() } catch (e) {
       toast({ title: 'Napaka', description: (e as Error).message, variant: 'destructive' })
     } finally { setBusy(false) }
-  }
+  }, [toast])
 
-  async function addPhoto (zone: string, thumb: string | null = null) {
+  const addPhoto = useCallback(async (zone: string, thumb: string | null = null) => {
     await act(async () => {
       const clientKey = `ph-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
       await apiPost(`/api/capture-session/${detail.id}/photo`, {
@@ -109,11 +109,11 @@ export function SessionDetailBody ({ detail, mayWrite, onReload, onDelete }: {
       })
       toast({
         title: 'Posnetek dodan',
-        description: `Cona: ${a.plan.find((p) => p.id === zone)?.label ?? zone}${thumb ? ` · sličica ${Math.round(thumb.length / 1024)} KB` : ''}`,
+        description: `Cona: ${a.plan.find((p) => p.id === zone)?.label ?? zone}${thumb ? ` · similarlyica ${Math.round(thumb.length / 1024)} KB` : ''}`,
       })
       onReload()
     })
-  }
+  }, [act, a, detail, qDark, qBright, qBlurry, onReload, toast])
 
   /** R486: izbrana datoteka → skrči → posnetek S sličico; preklic → brez nje. */
   async function onThumbFile (f: File | undefined): Promise<void> {

@@ -296,10 +296,10 @@ export function KameraMeritevDialog ({ open, onClose, onSaved, initialProjectId,
       if (autoResumeDraft) { resumeDraft(najnovejsa); return }
       setPendingDraft(najnovejsa)
     }).catch(() => {})
-  }, [open, autoResumeDraft])
+  }, [open, autoResumeDraft, resumeDraft])
 
   /** R486: obnovi stanje iz osnutka (točke, kalibracija, pogledi, faza, kakovost). */
-  function resumeDraft (d: MeasureDraft): void {
+  const resumeDraft = useCallback((d: MeasureDraft): void => {
     const modes = MEASURE_MODES as string[]
     const validMode = modes.includes(d.mode) ? (d.mode as MeasureMode) : 'OGRAJA'
     const types = ['OGRAJA', 'BALUSTRADA', 'NAGIB', 'OSTANEO']
@@ -629,7 +629,7 @@ export function KameraMeritevDialog ({ open, onClose, onSaved, initialProjectId,
   const px = useCallback((a: Pt, b: Pt) => {
     if (!view) return 0
     return Math.hypot((b.x - a.x) * view.imgW, (b.y - a.y) * view.imgH)
-  }, [view])
+  }, [view, snapshot])
 
   /** R455: izračun v živo za AKTIVNI pogled. */
   const calc = useMemo(() => (view ? calcView(view) : CALC_PRAZEN), [view])
@@ -643,10 +643,10 @@ export function KameraMeritevDialog ({ open, onClose, onSaved, initialProjectId,
     snapshot()
     setViews((vs) => vs.map((v) => {
       if (v.key !== view.key || !v.calib) return v
-      const { pxY: _o, cmY: _o2, ...osnova } = v.calib
+      const { ...osnova } = v.calib
       return { ...v, calib: pxY !== null && cmY !== null && pxY > 0 && cmY > 0 ? { ...osnova, pxY, cmY } : osnova }
     }))
-  }, [view])
+  }, [view, snapshot])
 
   /** R455: primerjava vseh pogledov + zaupanje (§3). */
   const multi = useMemo(() => {

@@ -42,7 +42,7 @@ export const apiPost = <T,>(path: string, body?: unknown) => request<T>(path, 'P
 export const apiPatch = <T,>(path: string, body?: unknown) => request<T>(path, 'PATCH', body ?? {})
 export const apiDelete = <T,>(path: string) => request<T>(path, 'DELETE')
 
-export function useApi<T> (path: string | null, deps: unknown[] = []) {
+export function useApi<T> (path: string | null) {
   const [data, setData] = useState<T | null>(null)
   const [loading, setLoading] = useState(!!path)
   const [error, setError] = useState<ApiError | null>(null)
@@ -76,7 +76,7 @@ export function useApi<T> (path: string | null, deps: unknown[] = []) {
     const ac = new AbortController()
     void load(ac.signal)
     return () => ac.abort()
-  }, [load, ...deps])
+  }, [load])
 
   return { data, loading, error, reload, setData }
 }

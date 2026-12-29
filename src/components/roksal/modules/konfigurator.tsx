@@ -13,7 +13,7 @@
 // in konfigurator-meritve.tsx (3); tipi + pomočniki v konfigurator-shared.ts.
 // Tu ostanejo: stanje, tok, prefill (foto-viz), izračun in shranjevanje.
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, useCallback } from 'react'
 import { Calculator, CheckCircle2, FolderKanban, Image as ImageIcon, Loader2, Package, Palette, RotateCcw, Ruler, Save } from '@/components/roksal/custom-icons'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardFooter } from '@/components/ui/card'
@@ -26,7 +26,7 @@ import { cn } from '@/lib/utils'
 import {
   CLOSED_PROJECT_STATUSES, NACINI_PRITRDITVE, PODLAGE_TERASA, formTypeOf, parseNum, pos, round2,
   type CompareGroupRow, type FamilyRow, type Odb, type PlanData, type ProductDetail,
-  type ProductRow, type ProjectRow, type SaveResult, type Seg2, type SegM, type VariantRow,
+  type ProductRow, type ProjectRow, type SaveResult, type Seg2, type SegM,
 } from './konfigurator-shared'
 import { SaveResultPanel, StepIzdelek, StepIzracun, StepOpcije, StepProjekt, StepShrani } from './konfigurator-steps'
 import { StepMeritve } from './konfigurator-meritve'
@@ -173,7 +173,7 @@ export default function KonfiguratorModule () {
    * družina, izdelek, varianta in segmenti se prevzamejo po EKSPlicitnih ID
    * povezavah (brez ponovnega ročnega vnosa konfiguracije).
    */
-  async function prefillFromPhotoViz (id: string): Promise<void> {
+  const prefillFromPhotoViz = useCallback(async (id: string): Promise<void> => {
     setVizBusy(true)
     try {
       const res = await apiGet<{
@@ -217,7 +217,7 @@ export default function KonfiguratorModule () {
     const id = photoVizId
     setPhotoVizIdStore(null)
     void prefillFromPhotoViz(id)
-  }, [photoVizId, setPhotoVizIdStore])
+  }, [photoVizId, setPhotoVizIdStore, prefillFromPhotoViz])
 
   /** Ročni prevzem: izbrana (ali zadnja) vizualizacija izbranega projekta. */
   async function prefillFromProjectViz (): Promise<void> {
