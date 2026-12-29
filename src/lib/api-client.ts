@@ -42,7 +42,7 @@ export const apiPost = <T,>(path: string, body?: unknown) => request<T>(path, 'P
 export const apiPatch = <T,>(path: string, body?: unknown) => request<T>(path, 'PATCH', body ?? {})
 export const apiDelete = <T,>(path: string) => request<T>(path, 'DELETE')
 
-export function useApi<T> (path: string | null) {
+export function useApi<T> (path: string | null, deps: readonly unknown[] = []) {
   const [data, setData] = useState<T | null>(null)
   const [loading, setLoading] = useState(!!path)
   const [error, setError] = useState<ApiError | null>(null)
@@ -72,11 +72,13 @@ export function useApi<T> (path: string | null) {
   // `onReload`/`onClick` — dogodek se ne sme znajti na mestu `signal`)
   const reload = useCallback(() => load(), [load])
 
+  // `deps` dodatno sproži ponovni fetch (npr. ko se spremeni filter, ki ni del poti)
   useEffect(() => {
     const ac = new AbortController()
     void load(ac.signal)
     return () => ac.abort()
-  }, [load])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [load, ...deps])
 
   return { data, loading, error, reload, setData }
 }

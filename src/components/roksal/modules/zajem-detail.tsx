@@ -77,20 +77,6 @@ export function SessionDetailBody ({ detail, mayWrite, onReload, onDelete }: {
     thumbRef.current?.click()
   }
 
-  // preklic izbire datoteke (DOM 'cancel' — React tipi ga ne poznajo na inputu)
-  // → posnetek brez sličice (kot prej — tok NI blokiran, §6 »napaka ene slike«)
-  useEffect(() => {
-    const el = thumbRef.current
-    if (!el) return
-    const onCancel = (): void => {
-      const z = pendingZone
-      setPendingZone(null)
-      if (z) void addPhoto(z, null)
-    }
-    el.addEventListener('cancel', onCancel)
-    return () => el.removeEventListener('cancel', onCancel)
-  }, [pendingZone, addPhoto])
-
   const coverableKinds = new Set(['START', 'SEGMENT', 'VOGAL', 'VRATA', 'TEREN', 'PODLAGA', 'KONEC'])
 
   const act = useCallback(async (fn: () => Promise<void>) => {
@@ -114,6 +100,20 @@ export function SessionDetailBody ({ detail, mayWrite, onReload, onDelete }: {
       onReload()
     })
   }, [act, a, detail, qDark, qBright, qBlurry, onReload, toast])
+
+  // preklic izbire datoteke (DOM 'cancel' — React tipi ga ne poznajo na inputu)
+  // → posnetek brez sličice (kot prej — tok NI blokiran, §6 »napaka ene slike«)
+  useEffect(() => {
+    const el = thumbRef.current
+    if (!el) return
+    const onCancel = (): void => {
+      const z = pendingZone
+      setPendingZone(null)
+      if (z) void addPhoto(z, null)
+    }
+    el.addEventListener('cancel', onCancel)
+    return () => el.removeEventListener('cancel', onCancel)
+  }, [pendingZone, addPhoto])
 
   /** R486: izbrana datoteka → skrči → posnetek S sličico; preklic → brez nje. */
   async function onThumbFile (f: File | undefined): Promise<void> {

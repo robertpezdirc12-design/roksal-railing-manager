@@ -208,7 +208,7 @@ export default function KonfiguratorModule () {
     } finally {
       setVizBusy(false)
     }
-  }
+  }, [toast, nextSegId])
 
   /** Prevezjava iz Foto vizualizacije (store) — enkraten prefill ob vstopu. */
   useEffect(() => {
